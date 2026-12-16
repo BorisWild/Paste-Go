@@ -6,7 +6,9 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {PopupAnimation} from 'resource:///org/gnome/shell/ui/boxpointer.js';
 
 export class PasteMenu {
-    constructor(onAction, openSettings) {
+    constructor(translate, onAction) {
+        this._translate = translate;
+        this._items = new Map();
         this._anchor = new St.Widget({width: 1, height: 1, reactive: false});
         Main.layoutManager.addTopChrome(this._anchor, {affectsInputRegion: false});
         this._menu = new PopupMenu.PopupMenu(this._anchor, 0.12, St.Side.TOP);
@@ -16,13 +18,13 @@ export class PasteMenu {
         this._manager = new PopupMenu.PopupMenuManager(this._anchor);
         this._manager.addMenu(this._menu);
 
-        this._addItem('Paste', 'edit-paste-symbolic', false, () => onAction(false, false));
-        this._addItem('Paste & Enter', 'edit-paste-symbolic', true, () => onAction(false, true));
+        this._addItem('Paste', 'edit-paste-symbolic', null, () => onAction({}));
+        this._addItem('Paste & Enter', 'edit-paste-symbolic', '↵', () => onAction({afterPaste: 'Enter'}));
+        this._addItem('Chat Paste & Go', 'edit-paste-symbolic', 'Ctrl+Enter', () => onAction({afterPaste: 'Ctrl+Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._addItem('Terminal Paste', 'utilities-terminal-symbolic', false, () => onAction(true, false));
-        this._addItem('Terminal Paste & Enter', 'utilities-terminal-symbolic', true, () => onAction(true, true));
-        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._addItem('Settings', 'emblem-system-symbolic', false, openSettings);
+        this._addItem('Terminal Paste', 'utilities-terminal-symbolic', null, () => onAction({terminal: true}));
+        this._addItem('Terminal Paste & Enter', 'utilities-terminal-symbolic', '↵',
+            () => onAction({terminal: true, afterPaste: 'Enter'}));
         this._menu.actor.connect('captured-event', (_actor, event) => {
             const type = event.type();
             if ((type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.BUTTON_RELEASE) &&
@@ -32,17 +34,23 @@ export class PasteMenu {
         });
     }
 
-    _addItem(label, iconName, enter, action) {
-        const item = new PopupMenu.PopupMenuItem(label);
+    _addItem(label, iconName, shortcut, action) {
+        const item = new PopupMenu.PopupMenuItem(this._translate(label));
+        this._items.set(label, item);
         item.insert_child_below(new St.Icon({icon_name: iconName, style_class: 'popup-menu-icon'}), item.label);
         item.label.x_expand = true;
-        if (enter)
-            item.add_child(new St.Label({text: '↵', style_class: 'pastego-return'}));
+        if (shortcut)
+            item.add_child(new St.Label({text: shortcut, style_class: 'pastego-return'}));
         item.connect('activate', () => {
             this.close();
             action();
         });
         this._menu.addMenuItem(item);
+    }
+
+    updateLabels() {
+        for (const [label, item] of this._items)
+            item.label.text = this._translate(label);
     }
 
     open(x, y) {

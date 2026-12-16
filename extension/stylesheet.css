@@ -19,3 +19,34 @@
 .pastego-review .button {
     padding: 5px 10px;
 }
+
+.pastego-help .modal-dialog-content-box {
+    margin: 20px 34px;
+    spacing: 12px;
+}
+
+.pastego-help .message-dialog-content {
+    spacing: 8px;
+}
+
+.pastego-help-scroll {
+    max-height: 23em;
+}
+
+.pastego-help-body {
+    spacing: 10px;
+    padding-right: 8px;
+}
+
+.pastego-help-commands,
+.pastego-help-credits {
+    spacing: 4px;
+}
+
+.pastego-help-command {
+    spacing: 14px;
+}
+
+.pastego-help-shortcut {
+    font-family: monospace;
+}

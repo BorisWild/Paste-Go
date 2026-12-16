@@ -4,12 +4,17 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
+import {CheckBox} from 'resource:///org/gnome/shell/ui/checkBox.js';
 import * as Dialog from 'resource:///org/gnome/shell/ui/dialog.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
 const SIZE_LIMIT = 1024 * 1024;
+const FOLLOW_UP_KEYS = {
+    Enter: [Clutter.KEY_Return],
+    'Ctrl+Enter': [Clutter.KEY_Control_L, Clutter.KEY_Return],
+};
 const OTHER_MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.CONTROL_MASK |
     Clutter.ModifierType.MOD1_MASK | Clutter.ModifierType.MOD3_MASK | Clutter.ModifierType.MOD4_MASK |
     Clutter.ModifierType.MOD5_MASK | Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.META_MASK |
@@ -49,35 +54,40 @@ function readClipboard(selection, cancellable, callback) {
 }
 
 export class Keyboard {
-    constructor(settings, canAct) {
+    constructor(settings, canAct, translate) {
         this._settings = settings;
         this._canAct = canAct;
+        this._translate = translate;
         this._selection = global.display.get_selection();
         this._device = Clutter.get_default_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     }
 
-    start(window, terminal, enter) {
+    start(window, {terminal = false, afterPaste = null}) {
         this.cancel();
-        if (!window?.get_compositor_private() || !this._canAct())
+        if (!window?.get_compositor_private() || !this._canAct()) {
+            this._debug('Paste skipped: target window or input service unavailable');
             return;
-        const action = {window, terminal, enter, cancellable: new Gio.Cancellable()};
+        }
+        const shortcut = terminal ? 'Ctrl+Shift+V' : 'Ctrl+V';
+        this._debug(`Paste requested: ${shortcut}${afterPaste ? `, then ${afterPaste}` : ''}`);
+        const action = {window, terminal, shortcut, afterPaste, cancellable: new Gio.Cancellable()};
         this._action = action;
-        action.closed = window.connect('unmanaged', () => this.cancel());
+        action.closed = window.connect('unmanaged', () => this.cancel('target window closed'));
         action.focus = global.display.connect('notify::focus-window', () => {
             const focused = global.display.get_focus_window();
             if (focused !== window && (focused || action.pasted))
-                this.cancel();
+                this.cancel('target window lost focus');
         });
         action.selection = this._selection.connect('owner-changed', (_selection, type) => {
             if (type === CLIPBOARD)
-                this.cancel();
+                this.cancel('clipboard owner changed');
         });
-        this._later(action, 2500, () => this._unavailable());
+        this._later(action, 2500, () => this._unavailable('clipboard read timed out'));
         this._read(action, clipboard => {
-            action.risky = enter && (clipboard.multiline || clipboard.controls);
+            action.risky = Boolean(afterPaste) && (clipboard.multiline || clipboard.controls);
             if (action.risky && (clipboard.controls || this._settings.get_boolean('multiline-confirmation')))
-                this._confirm(action, clipboard.hash);
+                this._confirm(action, clipboard);
             else
                 this._restoreFocus(action);
         });
@@ -89,55 +99,69 @@ export class Keyboard {
                 return;
             this._clearTimer(action);
             if (!clipboard) {
-                this._unavailable();
+                this._unavailable('clipboard has no readable text under the size limit');
                 return;
             }
+            this._debug('Clipboard text validated');
             callback(clipboard);
         });
     }
 
-    _unavailable() {
-        this.cancel();
-        Main.notify('PasteGo', 'The clipboard has no readable text within the 1 MiB limit.');
+    _unavailable(reason) {
+        this.cancel(reason);
+        Main.notify('PasteGo', this._translate('The clipboard has no readable text within the 1 MiB limit.'));
     }
 
-    _confirm(action, hash) {
+    _confirm(action, {hash, controls}) {
         if (!this._canAct() || Main.modalCount > 0) {
-            this.cancel();
+            this.cancel('clipboard confirmation unavailable');
             return;
         }
         const dialog = new ModalDialog.ModalDialog({shouldFadeOut: false});
         action.dialog = dialog;
+        const reason = controls
+            ? 'The clipboard contains control characters.'
+            : 'The clipboard contains multiple lines.';
+        this._debug('Waiting for clipboard confirmation');
         dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
-            title: 'Review clipboard text',
-            description: 'The clipboard contains multiple lines or control characters. ' +
-                'After pasting, check the text and any prompts in the original window before sending Enter.',
+            title: this._translate('Review clipboard text'),
+            description: this._translate(reason) + ' ' + this._translate(
+                'After pasting, check the text and any prompts in the original window before sending %s.', action.afterPaste),
         }));
+        const dontAskAgain = controls ? null : new CheckBox(this._translate("Don't ask again"));
+        if (dontAskAgain) {
+            dontAskAgain.x_align = Clutter.ActorAlign.START;
+            dialog.contentLayout.add_child(dontAskAgain);
+        }
         dialog.setButtons([
-            {label: 'Cancel', key: Clutter.KEY_Escape, action: () => this.cancel(), default: true},
-            {label: 'Paste', action: () => {
+            {label: this._translate('Cancel'), key: Clutter.KEY_Escape, action: () => this.cancel(), default: true},
+            {label: this._translate('Paste'), action: () => {
+                const skipMultilineConfirmation = dontAskAgain?.checked;
                 action.dialog = null;
                 dialog.close();
-                this._later(action, 2500, () => this._unavailable());
+                this._later(action, 2500, () => this._unavailable('clipboard read timed out'));
                 this._read(action, clipboard => {
-                    if (clipboard.hash === hash)
-                        this._restoreFocus(action);
-                    else
-                        this.cancel();
+                    if (clipboard.hash !== hash) {
+                        this.cancel('clipboard text changed during confirmation');
+                        return;
+                    }
+                    if (skipMultilineConfirmation)
+                        this._settings.set_boolean('multiline-confirmation', false);
+                    this._restoreFocus(action);
                 });
             }},
         ]);
         if (!dialog.open()) {
             action.dialog = null;
             dialog.destroy();
-            this.cancel();
+            this.cancel('clipboard confirmation could not open');
         }
     }
 
     _restoreFocus(action) {
         const current = global.display.get_focus_window();
         if (!this._canAct() || Main.modalCount > 0 || (current && current !== action.window)) {
-            this.cancel();
+            this.cancel('target window cannot receive focus');
             return;
         }
         if (current !== action.window)
@@ -149,7 +173,7 @@ export class Keyboard {
             else if (this._canAct() && Main.modalCount === 0 && GLib.get_monotonic_time() < deadline)
                 this._later(action, 15, verify);
             else
-                this.cancel();
+                this.cancel('target window did not regain keyboard focus');
         };
         this._later(action, 0, verify);
     }
@@ -168,38 +192,38 @@ export class Keyboard {
             keys.push(Clutter.KEY_Shift_L);
         keys.push(Clutter.KEY_v);
         action.pasted = true;
-        if (!this._send(keys) || !action.enter) {
+        if (!this._send(keys, action.shortcut) || !action.afterPaste) {
             this.cancel();
             return;
         }
         this._later(action, this._settings.get_uint('paste-to-enter-delay'), () => {
             if (!this._focused(action))
-                this.cancel();
+                this.cancel('target window lost focus before the follow-up key');
             else if (action.risky)
                 this._reviewAfterPaste(action);
             else
-                this._enter(action);
+                this._sendFollowUp(action);
         });
     }
 
     _reviewAfterPaste(action) {
-        // Application prompts can live inside the same Meta.Window, for example
-        // VS Code's terminal paste warning. An automatic Return could accept one.
+        // Give the user a chance to check paste prompts in the same window,
+        // such as VS Code's terminal paste warning, before sending the shortcut.
         const review = new St.BoxLayout({
             style_class: 'notification-banner pastego-review',
         });
         review.add_child(new St.Label({
-            text: 'Review the paste in the original window.',
+            text: this._translate('Review the paste in the original window.'),
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        const send = new St.Button({label: 'Send Enter', style_class: 'button'});
-        const cancel = new St.Button({label: 'Cancel', style_class: 'button'});
+        const send = new St.Button({label: this._translate('Send %s', action.afterPaste), style_class: 'button'});
+        const cancel = new St.Button({label: this._translate('Cancel'), style_class: 'button'});
         review.add_child(send);
         review.add_child(cancel);
         send.connect('clicked', () => {
             action.review.destroy();
             action.review = null;
-            this._later(action, 0, () => this._enter(action));
+            this._later(action, 0, () => this._sendFollowUp(action));
         });
         cancel.connect('clicked', () => this.cancel());
         const area = Main.layoutManager.getWorkAreaForMonitor(action.window.get_monitor());
@@ -210,15 +234,21 @@ export class Keyboard {
         this._later(action, 15_000, () => this.cancel());
     }
 
-    _enter(action) {
-        if (this._focused(action))
-            this._send([Clutter.KEY_Return]);
+    _sendFollowUp(action) {
+        if (!this._focused(action)) {
+            this.cancel('target window lost focus before the follow-up key');
+            return;
+        }
+        this._send(FOLLOW_UP_KEYS[action.afterPaste], action.afterPaste);
         this.cancel();
     }
 
-    _send(keyvals) {
-        if (global.get_pointer()[2] & OTHER_MODIFIERS)
+    _send(keyvals, shortcut) {
+        const modifiers = global.get_pointer()[2] & OTHER_MODIFIERS;
+        if (modifiers) {
+            this._debug(`Shortcut ${shortcut} skipped: modifiers held (0x${modifiers.toString(16)})`);
             return false;
+        }
         const pressed = [];
         try {
             for (const key of keyvals) {
@@ -229,6 +259,7 @@ export class Keyboard {
             for (const key of pressed.reverse())
                 this._device.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
         }
+        this._debug(`Shortcut ${shortcut} sent to the virtual keyboard`);
         return true;
     }
 
@@ -249,10 +280,17 @@ export class Keyboard {
         }
     }
 
-    cancel() {
+    _debug(message) {
+        if (this._settings.get_boolean('debug-logging'))
+            console.log(`[PasteGo] ${message}`);
+    }
+
+    cancel(reason) {
         const action = this._action;
         if (!action)
             return;
+        if (reason)
+            this._debug(`Paste cancelled: ${reason}`);
         this._action = null;
         this._clearTimer(action);
         action.cancellable.cancel();

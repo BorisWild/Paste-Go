@@ -60,12 +60,8 @@ systemctl daemon-reload
 systemctl enable --now pastego.service
 SYSTEM
 
-bundle=$(mktemp -d)
-trap 'rm -rf -- "$bundle"' EXIT
-cp -a -- "$project/extension/." "$bundle/"
-glib-compile-schemas --strict "$bundle/schemas"
-(cd "$bundle" && zip -q -r "$bundle/$uuid.zip" metadata.json ./*.js stylesheet.css schemas)
-gnome-extensions install --force "$bundle/$uuid.zip"
+source "$project/scripts/lib/extension.sh"
+install_extension "$project" "$uuid"
 # Shell 46 discovers a newly copied local extension on the next login.
 /usr/bin/python3 - "$uuid" <<'PY'
 import sys
