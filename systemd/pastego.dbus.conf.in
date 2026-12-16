@@ -1,0 +1,21 @@
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <policy context="default">
+    <deny own="io.github.BorisWild.PasteGo"/>
+    <deny send_destination="io.github.BorisWild.PasteGo"/>
+  </policy>
+  <policy user="pastego">
+    <allow own="io.github.BorisWild.PasteGo"/>
+  </policy>
+  <policy user="@USER_ID@">
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="io.github.BorisWild.PasteGo" send_member="Renew"/>
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="io.github.BorisWild.PasteGo" send_member="Release"/>
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="io.github.BorisWild.PasteGo" send_member="ListDevices"/>
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="org.freedesktop.DBus.Introspectable" send_member="Introspect"/>
+  </policy>
+</busconfig>

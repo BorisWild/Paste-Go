@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.BorisWild.PasteGo" path="/io/github/boriswild/pastego/">
+    <key name="enabled" type="b"><default>true</default><summary>Enable PasteGo</summary></key>
+    <key name="long-press-duration" type="u">
+      <range min="150" max="2000"/><default>400</default><summary>Long press duration in milliseconds</summary>
+    </key>
+    <key name="paste-to-enter-delay" type="u">
+      <range min="0" max="3000"/><default>200</default><summary>Delay between paste and Enter in milliseconds</summary>
+    </key>
+    <key name="movement-tolerance" type="u">
+      <range min="1" max="100"/><default>10</default><summary>Mouse movement tolerance</summary>
+    </key>
+    <key name="multiline-confirmation" type="b"><default>true</default><summary>Confirm multiline pastes with Enter</summary></key>
+    <key name="autostart" type="b"><default>true</default><summary>Start capturing the mouse at login</summary></key>
+    <key name="debug-logging" type="b"><default>false</default><summary>Debug logging for mouse events</summary></key>
+    <key name="mouse-device" type="s"><default>''</default><summary>Selected mouse identifier</summary></key>
+  </schema>
+</schemalist>

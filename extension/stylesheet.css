@@ -1,0 +1,21 @@
+.pastego-menu {
+    -arrow-base: 0px;
+    -arrow-rise: 0px;
+}
+
+.pastego-menu .popup-menu-content {
+    min-width: 236px;
+}
+
+.pastego-menu .pastego-return {
+    padding-left: 8px;
+}
+
+.pastego-review {
+    padding: 10px 12px;
+    spacing: 10px;
+}
+
+.pastego-review .button {
+    padding: 5px 10px;
+}

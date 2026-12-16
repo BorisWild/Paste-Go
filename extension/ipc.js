@@ -1,0 +1,123 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+const BUS_NAME = 'io.github.BorisWild.PasteGo';
+const OBJECT_PATH = '/io/github/BorisWild/PasteGo';
+
+function call(connection, owner, method, parameters, cancellable, callback) {
+    connection.call(owner, OBJECT_PATH, BUS_NAME, method, parameters, null,
+        Gio.DBusCallFlags.NO_AUTO_START, 1800, cancellable, (bus, result) => {
+            let reply;
+            try {
+                reply = bus.call_finish(result).deepUnpack();
+            } catch {
+                callback(null);
+                return;
+            }
+            callback(reply);
+        });
+}
+
+export function listDevices(cancellable, callback) {
+    Gio.bus_get(Gio.BusType.SYSTEM, cancellable, (_source, result) => {
+        let bus;
+        try {
+            bus = Gio.bus_get_finish(result);
+        } catch {
+            callback(null);
+            return;
+        }
+        call(bus, BUS_NAME, 'ListDevices', null, cancellable, reply => callback(reply?.[0] ?? null));
+    });
+}
+
+export class InputService {
+    constructor(onStatus, onGesture) {
+        this._onStatus = onStatus;
+        this._onGesture = onGesture;
+        this._watch = Gio.bus_watch_name(Gio.BusType.SYSTEM, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
+            (bus, _name, owner) => this._appeared(bus, owner), () => this._vanished());
+        this._heartbeat = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 900, () => {
+            this._renew();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    setCapture(parameters) {
+        const changed = !parameters || !this._parameters ||
+            parameters.some((value, index) => value !== this._parameters[index]);
+        if (!changed)
+            return;
+        if (!parameters)
+            this._release();
+        this._parameters = parameters;
+        if (!parameters)
+            this._onStatus('disabled', '');
+        else if (!this._owner)
+            this._onStatus('unavailable', '');
+        else
+            this._renew();
+    }
+
+    _appeared(bus, owner) {
+        this._clearConnection();
+        this._bus = bus;
+        this._owner = owner;
+        this._subscription = bus.signal_subscribe(owner, BUS_NAME, 'LongPress', OBJECT_PATH,
+            null, Gio.DBusSignalFlags.NONE, (_bus, _from, _path, _iface, _signal, parameters) => {
+                const [token, timestamp] = parameters.deepUnpack();
+                const age = GLib.get_monotonic_time() - timestamp;
+                if (this._parameters && token === this._token && age >= 0 && age < 600_000)
+                    this._onGesture();
+            });
+        this._renew();
+    }
+
+    _vanished() {
+        this._clearConnection();
+        if (this._parameters)
+            this._onStatus('unavailable', '');
+    }
+
+    _clearConnection() {
+        if (this._subscription)
+            this._bus.signal_unsubscribe(this._subscription);
+        this._subscription = 0;
+        this._request?.cancel();
+        this._request = this._token = this._bus = this._owner = null;
+    }
+
+    _renew() {
+        if (!this._owner || !this._parameters || this._request)
+            return;
+        this._token ??= GLib.uuid_string_random();
+        const request = new Gio.Cancellable();
+        this._request = request;
+        const parameters = this._parameters;
+        call(this._bus, this._owner, 'Renew', new GLib.Variant('(suusb)', [this._token, ...parameters]),
+            request, reply => {
+                if (this._request !== request)
+                    return;
+                this._request = null;
+                this._onStatus(...(reply ?? ['unavailable', '']));
+                if (this._parameters !== parameters)
+                    this._renew();
+            });
+    }
+
+    _release() {
+        this._request?.cancel();
+        this._request = null;
+        if (this._token && this._owner)
+            call(this._bus, this._owner, 'Release', new GLib.Variant('(s)', [this._token]), null, () => {});
+        this._token = null;
+    }
+
+    destroy() {
+        this._release();
+        Gio.bus_unwatch_name(this._watch);
+        GLib.source_remove(this._heartbeat);
+        this._clearConnection();
+        this._parameters = null;
+    }
+}
