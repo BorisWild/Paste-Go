@@ -145,7 +145,11 @@ export default class PasteGo extends Extension {
             return;
 
         this._target = target;
-        this._menu.open(x, y);
+        if (!this._menu.open(x, y)) {
+            this._target = null;
+            if (this._settings.get_boolean('debug-logging'))
+                console.log('[PasteGo] Menu closed: pointer or keyboard grab unavailable');
+        }
     }
 
     _paste(action) {

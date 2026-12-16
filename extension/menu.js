@@ -18,11 +18,12 @@ export class PasteMenu {
         this._manager = new PopupMenu.PopupMenuManager(this._anchor);
         this._manager.addMenu(this._menu);
 
-        this._addItem('Paste', 'edit-paste-symbolic', null, () => onAction({}));
+        //this._addItem('Paste', 'edit-paste-symbolic', null, () => onAction({}));
         this._addItem('Paste & Enter', 'edit-paste-symbolic', '↵', () => onAction({afterPaste: 'Enter'}));
-        this._addItem('Chat Paste & Go', 'edit-paste-symbolic', 'Ctrl+Enter', () => onAction({afterPaste: 'Ctrl+Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._addItem('Terminal Paste', 'utilities-terminal-symbolic', null, () => onAction({terminal: true}));
+        this._addItem('Chat Paste & Go', 'edit-paste-symbolic', '↵', () => onAction({afterPaste: 'Ctrl+Enter'}));
+        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        //this._addItem('Terminal Paste', 'utilities-terminal-symbolic', null, () => onAction({terminal: true}));
         this._addItem('Terminal Paste & Enter', 'utilities-terminal-symbolic', '↵',
             () => onAction({terminal: true, afterPaste: 'Enter'}));
         this._menu.actor.connect('captured-event', (_actor, event) => {
@@ -56,6 +57,11 @@ export class PasteMenu {
     open(x, y) {
         this._anchor.set_position(x, y);
         this._menu.open(PopupAnimation.NONE);
+        // Shell 46's PopupMenuManager opens the menu even when the input grab fails.
+        if (this._manager._grab?.get_seat_state() === Clutter.GrabState.ALL)
+            return true;
+        this.close();
+        return false;
     }
 
     get isOpen() {
