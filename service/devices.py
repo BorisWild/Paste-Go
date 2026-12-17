@@ -1,4 +1,4 @@
-"""Discover only relative USB/Bluetooth mouse endpoints on the local seat."""
+"""Discover dedicated mouse and touchpad endpoints on the local seat."""
 
 from dataclasses import dataclass
 from hashlib import sha256
@@ -67,3 +67,21 @@ class Devices:
             device_id = sha256(repr(identity).encode()).hexdigest()
             mice.append(Mouse(device_id, name, path, sysfs))
         return sorted(mice, key=lambda mouse: (mouse.name.casefold(), mouse.id))
+
+    def touchpads(self):
+        pads = []
+        for dev in self.client.query_by_subsystem('input'):
+            prop = dev.get_property
+            path = dev.get_device_file() or ''
+            sysfs = dev.get_sysfs_path()
+            if (not path.startswith('/dev/input/event') or '/devices/virtual/' in sysfs
+                    or prop('ID_INPUT_TOUCHPAD') != '1' or (prop('ID_SEAT') or SEAT) != SEAT
+                    or any(prop(key) == '1' for key in (
+                        'ID_INPUT_KEYBOARD', 'ID_INPUT_KEY', 'ID_INPUT_TOUCHSCREEN',
+                        'ID_INPUT_TABLET', 'ID_INPUT_POINTINGSTICK', 'ID_INPUT_JOYSTICK',
+                        'LIBINPUT_IGNORE_DEVICE'))):
+                continue
+            parent = dev.get_parent()
+            if parent and (parent.get_property('PRODUCT') or '').split('/')[0] in ('18', '11', '3', '5'):
+                pads.append(Mouse(sysfs, parent.get_sysfs_attr('name') or 'Touchpad', path, sysfs))
+        return sorted(pads, key=lambda pad: pad.id)

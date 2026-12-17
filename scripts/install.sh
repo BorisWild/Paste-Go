@@ -51,6 +51,7 @@ install -D -m 0644 "$project/systemd/71-pastego.rules" /etc/udev/rules.d/71-past
 udevadm control --reload-rules
 udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput --settle
 udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_MOUSE=1 --settle
+udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_TOUCHPAD=1 --settle
 install -d -m 0755 /usr/local/lib/pastego
 install -m 0644 "$project"/service/*.py /usr/local/lib/pastego/
 install -D -m 0644 "$project/systemd/pastego.service" /etc/systemd/system/pastego.service

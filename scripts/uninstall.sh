@@ -20,7 +20,7 @@ fi
 rm -f -- /etc/systemd/system/pastego.service \
     /etc/modules-load.d/pastego.conf /etc/udev/rules.d/71-pastego.rules \
     /etc/dbus-1/system.d/io.github.BorisWild.PasteGo.conf
-rm -f -- /usr/local/lib/pastego/{main,devices,mouse,gestures,ipc}.py
+rm -f -- /usr/local/lib/pastego/{main,devices,mouse,touchpad,gestures,ipc}.py
 if [[ -d /usr/local/lib/pastego ]]; then
     rmdir /usr/local/lib/pastego || true
 fi

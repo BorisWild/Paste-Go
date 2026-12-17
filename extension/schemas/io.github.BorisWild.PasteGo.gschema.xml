@@ -6,6 +6,8 @@
       <default>'en'</default><summary>PasteGo interface language</summary>
     </key>
     <key name="enabled" type="b"><default>true</default><summary>Enable PasteGo</summary></key>
+    <key name="touchpad-corner" type="b"><default>true</default><summary>Hold the bottom-right corner</summary></key>
+    <key name="touchpad-two-fingers" type="b"><default>true</default><summary>Hold two fingers still</summary></key>
     <key name="long-press-duration" type="u">
       <range min="150" max="2000"/><default>300</default><summary>Long press duration in milliseconds</summary>
     </key>

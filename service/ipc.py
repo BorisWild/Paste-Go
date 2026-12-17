@@ -25,6 +25,20 @@ XML = f'''<node><interface name="{BUS_NAME}">
     <arg type="s" direction="out" name="state"/>
     <arg type="s" direction="out" name="mouse"/>
   </method>
+  <method name="RenewV2">
+    <arg type="s" direction="in" name="token"/>
+    <arg type="u" direction="in" name="duration_ms"/>
+    <arg type="u" direction="in" name="tolerance"/>
+    <arg type="s" direction="in" name="device"/>
+    <arg type="b" direction="in" name="debug"/>
+    <arg type="b" direction="in" name="corner"/>
+    <arg type="b" direction="in" name="two"/>
+    <arg type="b" direction="in" name="areas"/>
+    <arg type="s" direction="out" name="state"/>
+    <arg type="s" direction="out" name="mouse"/>
+    <arg type="s" direction="out" name="pad_state"/>
+    <arg type="s" direction="out" name="pad"/>
+  </method>
   <method name="Release"><arg type="s" direction="in" name="token"/></method>
   <method name="ListDevices"><arg type="a(ss)" direction="out" name="devices"/></method>
   <signal name="LongPress"><arg type="s" name="token"/><arg type="t" name="timestamp_us"/></signal>
@@ -47,6 +61,7 @@ class InputBus:
         self.owner = self.token = self.session = None
         self.deadline = 0
         self.blocked_session = None
+        self.sleeping = False
         self.session_properties = {}
         self.node = Gio.DBusNodeInfo.new_for_xml(XML)
         self.object_id = connection.register_object(OBJECT_PATH, self.node.interfaces[0],
@@ -56,6 +71,7 @@ class InputBus:
             self._subscribe(LOGIN, PROPS, 'PropertiesChanged', self._session_changed),
             self._subscribe(LOGIN, LOGIN + '.Session', None, self._session_signal),
             self._subscribe(LOGIN, LOGIN + '.Manager', 'SessionRemoved', self._session_removed),
+            self._subscribe(LOGIN, LOGIN + '.Manager', 'PrepareForSleep', self._sleep),
         ]
         self.name_id = Gio.bus_own_name_on_connection(
             connection, BUS_NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, self._name_lost)
@@ -87,9 +103,15 @@ class InputBus:
     def _method(self, _conn, sender, _path, _iface, method, parameters, invocation):
         try:
             self.tick()
-            if method == 'Renew':
-                state = self._renew(sender, *parameters.unpack())
-                reply = GLib.Variant('(ss)', state)
+            if method in ('Renew', 'RenewV2'):
+                args = parameters.unpack()
+                state = self._renew(sender, *args[:5])
+                pad = (state[0], '')
+                if (sender, args[0]) == (self.owner, self.token):
+                    options = args[5:] or (False, False, False)
+                    pad = self.controller.touchpad(*options, args[1])
+                reply = (GLib.Variant('(ssss)', state + pad) if method == 'RenewV2'
+                         else GLib.Variant('(ss)', state))
             elif method == 'Release':
                 if (sender, parameters.unpack()[0]) == (self.owner, self.token):
                     self.release()
@@ -115,6 +137,8 @@ class InputBus:
         if (not valid_token or not 150 <= duration <= 2000 or not 1 <= tolerance <= 100
                 or (device and not re.fullmatch(r'[0-9a-f]{64}', device))):
             raise ValueError('invalid capture parameters')
+        if self.sleeping:
+            return 'inactive-session', ''
         if self.owner is not None and (sender, token) != (self.owner, self.token):
             return 'busy', ''
         if self.owner is None:
@@ -152,6 +176,11 @@ class InputBus:
             self.release()
         elif signal == 'Unlock' and path == self.blocked_session:
             self.blocked_session = None
+
+    def _sleep(self, _conn, _sender, _path, _iface, _signal, parameters):
+        self.sleeping, = parameters.unpack()
+        if self.sleeping:
+            self.release()
 
     def _session_removed(self, _conn, _sender, _path, _iface, _signal, parameters):
         _, path = parameters.unpack()

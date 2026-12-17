@@ -12,8 +12,8 @@ function call(connection, owner, method, parameters, cancellable, callback) {
             let reply;
             try {
                 reply = bus.call_finish(result).deepUnpack();
-            } catch {
-                callback(null);
+            } catch (error) {
+                callback(null, error);
                 return;
             }
             callback(reply);
@@ -65,6 +65,7 @@ export class InputService {
         this._clearConnection();
         this._bus = bus;
         this._owner = owner;
+        this._legacy = false;
         this._subscription = bus.signal_subscribe(owner, BUS_NAME, 'LongPress', OBJECT_PATH,
             null, Gio.DBusSignalFlags.NONE, (_bus, _from, _path, _iface, _signal, parameters) => {
                 const [token, timestamp] = parameters.deepUnpack();
@@ -96,12 +97,21 @@ export class InputService {
         const request = new Gio.Cancellable();
         this._request = request;
         const parameters = this._parameters;
-        call(this._bus, this._owner, 'Renew', new GLib.Variant('(suusb)', [this._token, ...parameters]),
-            request, reply => {
+        const args = this._legacy ? parameters.slice(0, 4) : parameters;
+        call(this._bus, this._owner, this._legacy ? 'Renew' : 'RenewV2',
+            new GLib.Variant(this._legacy ? '(suusb)' : '(suusbbbb)', [this._token, ...args]),
+            request, (reply, error) => {
                 if (this._request !== request)
                     return;
                 this._request = null;
-                this._onStatus(...(reply ?? ['unavailable', '']));
+                if (!this._legacy && error && [Gio.DBusError.UNKNOWN_METHOD, Gio.DBusError.ACCESS_DENIED]
+                    .some(code => error.matches(Gio.dbus_error_quark(), code))) {
+                    this._legacy = true;
+                    this._renew();
+                    return;
+                }
+                if (this._parameters === parameters)
+                    this._onStatus(...(reply ?? ['unavailable', '']));
                 if (this._parameters !== parameters)
                     this._renew();
             });

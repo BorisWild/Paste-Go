@@ -28,6 +28,7 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.controller = Controller(Mock())
         self.controller.capture = self.capture = Mock()
         self.bus = InputBus.__new__(InputBus)
+        self.bus.sleeping = False
         self.bus.controller = self.controller
         self.bus.owner, self.bus.token, self.bus.session = ':1.30', 'token', '/session'
         self.bus.session_properties = SESSION.copy()
