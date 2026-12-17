@@ -9,7 +9,7 @@ const COMMANDS = [
     ['Paste', 'Ctrl+V'],
     ['Paste & Enter', 'Ctrl+V, then Enter'],
     ['Chat Paste & Go', 'Ctrl+V, then Ctrl+Enter'],
-    ['Terminal Paste', 'Ctrl+Shift+V'],
+   // ['Terminal Paste', 'Ctrl+Shift+V'],
     ['Terminal Paste & Enter', 'Ctrl+Shift+V, then Enter'],
 ];
 
@@ -23,7 +23,7 @@ function wrappedLabel(text) {
 export function createHelpDialog(translate, version) {
     const dialog = new ModalDialog({styleClass: 'pastego-help', shouldFadeOut: false});
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
-        title: translate('PasteGo Help'),
+        title: translate('Paste&Go Help'),
         description: translate('Hold the right mouse button to open the paste menu.'),
     }));
 
@@ -48,13 +48,11 @@ export function createHelpDialog(translate, version) {
 
     body.add_child(wrappedLabel(translate('Use Terminal commands in terminals. Chat Paste & Go sends a message ' +
         'in apps that use Ctrl+Enter to send.')));
-    body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter. ' +
-        'For multiline text and control characters, review the paste before choosing Send Enter or Send Ctrl+Enter. ' +
-        '“Don’t ask again” skips the initial prompt for plain multiline text.')));
+    body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
 
     const credits = new St.BoxLayout({style_class: 'pastego-help-credits', vertical: true});
     credits.add_child(new St.Label({text: `${translate('Version %s', version)} · 2026`}));
-    credits.add_child(new St.Label({text: translate('Created by BorisWild and Codex (OpenAI)')}));
+    credits.add_child(new St.Label({text: translate('Created by BorisWild and Codex')}));
     credits.add_child(new St.Label({text: 'boriswild@gmail.com'}));
     dialog.contentLayout.add_child(credits);
 

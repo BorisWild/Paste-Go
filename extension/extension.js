@@ -35,11 +35,11 @@ export default class PasteGo extends Extension {
         this._help = null;
         this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate);
         this._menu = new PasteMenu(this._translate, action => this._paste(action));
-        this._indicator = new PanelMenu.Button(0.5, 'PasteGo');
+        this._indicator = new PanelMenu.Button(0.5, 'Paste&Go');
         this._indicator.add_child(new St.Icon({
             icon_name: 'edit-paste-symbolic', style_class: 'system-status-icon',
         }));
-        this._toggle = new PopupMenu.PopupSwitchMenuItem(this._translate('Enable PasteGo'), false);
+        this._toggle = new PopupMenu.PopupSwitchMenuItem(this._translate('Enable Paste&Go'), false);
         this._toggle.connect('toggled', (_item, enabled) => {
             this._armed = enabled;
             this._settings.set_boolean('enabled', enabled);
@@ -119,7 +119,7 @@ export default class PasteGo extends Extension {
 
     _updateLanguage() {
         this._menu.updateLabels();
-        this._toggle.label.text = this._translate('Enable PasteGo');
+        this._toggle.label.text = this._translate('Enable Paste&Go');
         this._settingsItem.label.text = this._translate('Settings');
         this._helpItem.label.text = this._translate('Help');
         this._updateStatusLabel();

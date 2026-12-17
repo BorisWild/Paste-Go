@@ -41,11 +41,9 @@ export default class PasteGoPreferences extends ExtensionPreferences {
             'Use the panel switch to enable capture for the current session.');
         localize(this._number(mouse, settings, 'long-press-duration', 150, 2000, 10), 'Long press duration', 'Milliseconds');
         localize(this._number(mouse, settings, 'movement-tolerance', 1, 100, 1), 'Mouse movement tolerance',
-            'Relative movement before pointer acceleration and display scaling');
+            'Determines how far the mouse can move during a right-click hold.');
         localize(this._mouseChooser(window, mouse, settings, translate), 'Physical mouse');
         localize(this._number(paste, settings, 'paste-to-enter-delay', 0, 3000, 10), 'Delay after paste', 'Milliseconds');
-        localize(this._switch(paste, settings, 'multiline-confirmation'), 'Multiline confirmation',
-            'Ask before pasting multiple lines with Enter or Ctrl+Enter. Control characters always require confirmation.');
         localize(this._switch(service, settings, 'autostart'), 'Autostart',
             'Enable capture automatically at GNOME login.');
         localize(this._switch(service, settings, 'debug-logging'), 'Debug logging',
