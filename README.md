@@ -1,110 +1,99 @@
 # Paste & Go
 
-**Меньше действий. Больше удобства.**
+Paste & Go adds a mouse-driven paste menu to Ubuntu 24.04 LTS with GNOME Shell 46. Run commands in a terminal, send chat messages, or search the web in one step.
 
-Запускайте команды в терминале, отправляйте сообщения в чатах и ищите в браузере без клавиатуры и лишних кликов.
+Copy text or an image, hold the right mouse button, and choose an action from the menu. By default, the menu opens after 300 ms. A quick right-click works as usual in the app.
 
-Скопируйте текст или изображение, удерживайте правую кнопку мыши и выберите действие в меню.
+![Paste & Go menu in a terminal with the ubuntu@honeypot prompt](assets/pastego-terminal.png)
 
-![Контекстное меню Paste & Go в терминале ubuntu@honeypot](assets/pastego-terminal.png)
+## Features
 
-## Возможности
+- Paste and run a terminal command in one step.
+- Paste and send a chat message.
+- Paste a search query or open a copied address in your browser.
+- Use the menu with your mouse. Adjust how long you hold the button and how long Paste & Go waits after pasting.
+- Works offline with no user data collection.
 
-- Вставка и выполнение команд в терминале за одно действие.
-- Вставка и отправка сообщений в чатах.
-- Вставка поисковых запросов и переход по адресам в браузере.
-- Управление исключительно с помощью мыши.
-- Настраиваемая длительность удержания кнопки и задержка после вставки.
-- Поддержка русского и английского языков.
+## Menu actions
 
-## Доступные действия
-
-| Пункт меню | Сочетание клавиш |
+| Menu item | Keys sent to the app |
 |---|---|
 | Paste | `Ctrl+V` |
-| Paste & Enter | `Ctrl+V`, затем `Enter` |
-| Chat Paste | `Ctrl+V`, затем `Ctrl+Enter` |
-| Terminal Paste | `Ctrl+Shift+V`, затем `Enter` |
+| Paste & Enter | `Ctrl+V`, then `Enter` |
+| Chat Paste | `Ctrl+V`, then `Ctrl+Enter` |
+| Terminal Paste | `Ctrl+Shift+V`, then `Enter` |
 
-Paste & Go поддерживает текст объёмом менее 1 МиБ, включая многострочный текст и символы табуляции.
-
-Скриншоты и другие изображения из буфера можно вставить через **Paste** или **Chat Paste** в приложениях с поддержкой вставки изображений. **Chat Paste** затем автоматически нажимает `Ctrl+Enter` после настроенной задержки. Лимит 1 МиБ относится к тексту.
-
-Paste & Go добавляет системное меню вставки в Ubuntu 24.04 LTS с GNOME Shell 46. По умолчанию оно открывается после удержания правой кнопки мыши в течение 300 мс. Короткий правый клик по-прежнему передаётся приложению.
-
-Действия с `Enter` и `Ctrl+Enter` выполняются автоматически после вставки с учётом задержки, заданной в настройке **Delay after paste**.
-
-*Результат действия зависит от поддерживаемых приложением сочетаний клавиш.*
+Use **Paste** or **Chat Paste** for screenshots and other images in apps that support image pasting. Text, including multiple lines and tabs, must be under 1 MiB. The limit applies only to text.
 
 **Copy. Paste. Go.**
 
-## Установка
+## Install
 
-Запустите из терминала локальной сессии GNOME под своим пользователем. Скрипт запросит `sudo` для установки зависимостей и системного сервиса.
+Open a terminal in your local GNOME session and run this command from the project folder using your regular account. The script asks for `sudo` to install dependencies and the system service.
 
 ```bash
 ./scripts/install.sh
 ```
 
-Выйдите из сеанса и войдите снова, чтобы GNOME загрузил установленную версию расширения. На верхней панели появится значок буфера обмена. В его меню находятся переключатель **Paste & Go** и пункт **Settings**. Красная точка на значке означает, что перехват выключен. Состояние устройства ввода отображается в разделе **Input Service** в настройках. При выключенном **Autostart** включайте перехват переключателем на панели для текущего сеанса.
+Log out and back in to load the extension. A clipboard icon will appear in the top bar. Open its menu to find the **Paste & Go** switch and **Settings**. A red dot on the icon means the mouse gesture is off. To check the input device status, open **Settings → Input Service**.
 
-### Обновление
+### Update
 
-Для обновления расширения Paste & Go запустите команду из папки проекта под своим пользователем.
+Run this command from the project folder to update the extension with your existing settings. It runs under your regular account.
 
 ```bash
 ./scripts/update.sh
 ```
 
-Скрипт собирает и обновляет расширение, сохраняя настройки Paste & Go. Для этого права администратора не нужны. Если обновился системный сервис ввода, выполните `./scripts/install.sh` из папки проекта.
+If the system input service has also changed, run `./scripts/install.sh` from the project folder.
 
-Чтобы GNOME загрузил обновление, перезапустите оболочку или войдите в сеанс заново. Тип текущего сеанса можно узнать командой `echo "$XDG_SESSION_TYPE"`.
+Restart GNOME Shell or log out and back in to load the update. To check your session type, run `echo "$XDG_SESSION_TYPE"`.
 
-- **X11.** Нажмите `Alt+F2`, чтобы открыть окно запуска команд GNOME. Введите латинскую `r` и нажмите `Enter`. GNOME Shell перезапустится и загрузит обновление, а открытые приложения останутся в сеансе.
-- **Wayland.** Выберите **Выйти из сеанса** (**Log Out**) и войдите снова.
+- **X11.** Press `Alt+F2` to open the GNOME command dialog, type `r`, and press `Enter`. GNOME Shell reloads the extension while your apps stay open.
+- **Wayland.** Choose **Log Out**, then log back in.
 
-### Состояние и удаление
+### Check status or uninstall
 
-Проверка состояния.
+Check whether the extension and the input service are running.
 
 ```bash
 ./scripts/status.sh
 ```
 
-Удаление.
+Uninstall Paste & Go.
 
 ```bash
 ./scripts/uninstall.sh
 ```
 
-Из терминала или TTY можно немедленно остановить перехват. Эта команда действует до ручного запуска сервиса или следующей загрузки.
+To turn off mouse capture immediately, run the following command in a terminal or a text console (TTY). The service stays stopped until you start it again or reboot.
 
 ```bash
 sudo systemctl stop pastego.service
 ```
 
-### Запуск и просмотр системного журнала
+### Start the service and view logs
 
 ```bash
 sudo systemctl start pastego.service
 journalctl -u pastego.service -b
 ```
 
-Включите **Debug logging**, чтобы видеть события мыши и диагностику вставки. Следить за новыми записями можно в двух вкладках терминала.
+Turn on **Debug logging** in Settings for more detail about mouse gestures and paste actions. To watch new entries, run these commands in separate terminal tabs.
 
 ```bash
 journalctl -b -u pastego.service -f
 journalctl --user -b _COMM=gnome-shell -g '\[PasteGo\]' -f
 ```
 
-## Устройства и разрешения
+## Devices and permissions
 
-- **Input Service** работает под отдельной системной учётной записью `pastego`. Правила udev выдают этому пользователю ACL на чтение относительных USB/Bluetooth-мышей с `seat0` и на запись в `/dev/uinput`. Приложение дополнительно проверяет возможности устройства перед `EVIOCGRAB`. Комбинированные узлы с клавишами клавиатуры, тачпады и виртуальный указатель Paste & Go исключены из захвата. Сервис не получает доступ через группу `input` или Linux capabilities.
-- **GNOME Shell Extension** работает в пользовательском сеансе. Расширение показывает меню, проверяет форматы буфера и фокус окна и отправляет сочетания клавиш через Clutter. Приложение получает содержимое напрямую из буфера обмена. Paste & Go не меняет буфер и не записывает его содержимое в журнал.
-- Системная политика D-Bus разрешает клиентские вызовы учётной записи, установившей Paste & Go. Сервис сверяет её активный локальный сеанс с logind. Расширение обновляет разрешение на захват каждые 900 мс. Сервис освобождает мышь при отключении расширения, блокировке, завершении сеанса или исчезновении клиента. Если клиент перестаёт отвечать, срок захвата истекает примерно через три секунды. При падении самого сервиса ядро закрывает его дескрипторы и снимает `EVIOCGRAB`.
-- В автоматическом режиме перехватывается одна подходящая мышь. Настройка **Physical mouse** позволяет выбрать конкретное устройство. Если выбранная мышь отключена, сервис ждёт её возвращения. Для USB-мыши без уникального идентификатора выбор привязан к порту.
+- **Input Service** runs under a dedicated system account called `pastego`. The udev rules give that account access to read supported USB and Bluetooth mice on the main local seat (`seat0`) and to write to `/dev/uinput`. The service checks each device's capabilities before taking exclusive control with `EVIOCGRAB`. Touchpads, input devices that expose keyboard keys alongside mouse buttons, and the virtual pointer created by Paste & Go are excluded. The service runs without membership in the `input` group or additional Linux capabilities.
+- **GNOME Shell extension** runs in your desktop session. It shows the menu, checks the clipboard formats and the focused window, and sends shortcuts using GNOME's virtual keyboard. The destination app reads the clipboard directly. Paste & Go leaves the clipboard intact and keeps its contents out of the logs.
+- The system D-Bus policy allows requests from the user who installed Paste & Go. The service checks that the user has an active local session through logind. The extension renews permission to capture the mouse every 900 ms. The service releases the mouse when you disable the extension, lock the screen, or log out, or when the client disconnects. If the client stops responding, the permission expires in about three seconds. If the service crashes, the operating system closes its open device connections and releases the mouse.
+- With **Automatic** selected, Paste & Go captures one supported mouse. Use **Physical mouse** in Settings to select a specific device. If you unplug it, the service waits for it to reconnect. For a USB mouse without a unique device ID, the selection is tied to the USB port.
 
-## Проверки
+## Tests
 
 ```bash
 /usr/bin/python3 -m unittest discover -s tests -v
@@ -113,8 +102,8 @@ systemd-analyze verify systemd/pastego.service
 udevadm verify systemd/71-pastego.rules
 ```
 
-Тесты жеста и жизненного цикла используют синтетические события и заглушки устройств. [Чек-лист проверки на реальном рабочем столе](tests/manual-checklist.md) покрывает физическую мышь, приложения, блокировку, X11 и Wayland.
+Automated tests use simulated events and mock devices to check gestures and service behavior. The [desktop test checklist (Russian)](tests/manual-checklist.md) covers a physical mouse, application behavior, screen locking, and both X11 and Wayland.
 
 ---
 
-Лицензия — [GPL-3.0-only](LICENSE).
+License: [GPL-3.0-only](LICENSE).
