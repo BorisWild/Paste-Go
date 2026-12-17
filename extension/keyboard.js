@@ -127,8 +127,8 @@ export class Keyboard {
         if (action.terminal)
             keys.push(Clutter.KEY_Shift_L);
         // X11 resolves virtual key symbols in the active layout. On standard Russian,
-        // the key at V is Cyrillic М, which GTK recognizes as the same shortcut.
-        const russianX11 = action.terminal && !Meta.is_wayland_compositor() &&
+        // the key at V is Cyrillic М, the same physical key used for paste.
+        const russianX11 = !Meta.is_wayland_compositor() &&
             getInputSourceManager().currentSource?.id === 'ru';
         keys.push(russianX11 ? Clutter.KEY_Cyrillic_em : Clutter.KEY_v);
         action.pasted = true;
