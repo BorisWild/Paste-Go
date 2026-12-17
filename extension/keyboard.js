@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
 const SIZE_LIMIT = 1024 * 1024;
@@ -125,7 +126,11 @@ export class Keyboard {
         const keys = [Clutter.KEY_Control_L];
         if (action.terminal)
             keys.push(Clutter.KEY_Shift_L);
-        keys.push(Clutter.KEY_v);
+        // X11 resolves virtual key symbols in the active layout. On standard Russian,
+        // the key at V is Cyrillic М, which GTK recognizes as the same shortcut.
+        const russianX11 = action.terminal && !Meta.is_wayland_compositor() &&
+            getInputSourceManager().currentSource?.id === 'ru';
+        keys.push(russianX11 ? Clutter.KEY_Cyrillic_em : Clutter.KEY_v);
         action.pasted = true;
         if (!this._send(keys, action.shortcut) || !action.afterPaste) {
             this.cancel();
@@ -182,7 +187,7 @@ export class Keyboard {
 
     _debug(message) {
         if (this._settings.get_boolean('debug-logging'))
-            console.log(`[Paste-Go] ${message}`);
+            console.log(`[PasteGo] ${message}`);
     }
 
     cancel(reason) {
