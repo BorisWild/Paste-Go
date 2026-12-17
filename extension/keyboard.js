@@ -17,8 +17,7 @@ const OTHER_MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.C
     Clutter.ModifierType.MOD5_MASK | Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.META_MASK |
     Clutter.ModifierType.HYPER_MASK;
 
-function readClipboard(selection, cancellable, callback) {
-    const formats = selection.get_mimetypes(CLIPBOARD) ?? [];
+function readClipboardText(selection, formats, cancellable, callback) {
     const format = ['text/plain;charset=utf-8', 'utf8_string', 'text/plain', 'string']
         .map(wanted => formats.find(available => available.toLowerCase() === wanted))
         .find(Boolean);
@@ -75,8 +74,21 @@ export class Keyboard {
             if (type === CLIPBOARD)
                 this.cancel('clipboard owner changed');
         });
+
+        const formats = this._selection.get_mimetypes(CLIPBOARD) ?? [];
+        if (formats.some(format => format.toLowerCase().startsWith('image/'))) {
+            if (terminal || afterPaste === 'Enter') {
+                this.cancel('image clipboard requires Paste or Chat Paste');
+                Main.notify('PasteGo', this._translate('To paste an image, choose Paste or Chat Paste.'));
+                return;
+            }
+            this._debug('Clipboard image format available');
+            this._restoreFocus(action);
+            return;
+        }
+
         this._later(action, 2500, () => this._unavailable('clipboard read timed out'));
-        readClipboard(this._selection, action.cancellable, readable => {
+        readClipboardText(this._selection, formats, action.cancellable, readable => {
             if (this._action !== action)
                 return;
             this._clearTimer(action);

@@ -33,7 +33,7 @@ class MouseCapture:
         self.down = set()
         self.desynced = False
         self.appended = False
-        self.duration = .4
+        self.duration = .3
         self.tolerance = 10
         self.right = RightButton(self._emit_right, open_menu)
         try:

@@ -3,6 +3,8 @@ import GLib from 'gi://GLib';
 
 const BUS_NAME = 'io.github.BorisWild.PasteGo';
 const OBJECT_PATH = '/io/github/BorisWild/PasteGo';
+export const INPUT_STATUS_PATH = '/io/github/BorisWild/PasteGo/InputStatus';
+export const INPUT_STATUS_INTERFACE = 'io.github.BorisWild.PasteGo.InputStatus';
 
 function call(connection, owner, method, parameters, cancellable, callback) {
     connection.call(owner, OBJECT_PATH, BUS_NAME, method, parameters, null,

@@ -8,9 +8,8 @@ import {ModalDialog} from 'resource:///org/gnome/shell/ui/modalDialog.js';
 const COMMANDS = [
     ['Paste', 'Ctrl+V'],
     ['Paste & Enter', 'Ctrl+V, then Enter'],
-    ['Chat Paste & Go', 'Ctrl+V, then Ctrl+Enter'],
-   // ['Terminal Paste', 'Ctrl+Shift+V'],
-    ['Terminal Paste & Enter', 'Ctrl+Shift+V, then Enter'],
+    ['Chat Paste', 'Ctrl+V, then Ctrl+Enter'],
+    ['Terminal Paste', 'Ctrl+Shift+V, then Enter'],
 ];
 
 function wrappedLabel(text) {
@@ -23,7 +22,7 @@ function wrappedLabel(text) {
 export function createHelpDialog(translate, version) {
     const dialog = new ModalDialog({styleClass: 'pastego-help', shouldFadeOut: false});
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
-        title: translate('Paste&Go Help'),
+        title: translate('Copy. Paste. Go!'),
         description: translate('Hold the right mouse button to open the paste menu.'),
     }));
 
@@ -46,9 +45,9 @@ export function createHelpDialog(translate, version) {
         commands.add_child(row);
     }
 
-    body.add_child(wrappedLabel(translate('Use Terminal commands in terminals. Chat Paste & Go sends a message ' +
-        'in apps that use Ctrl+Enter to send.')));
-    body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
+    body.add_child(wrappedLabel(translate('Use the Terminal options in terminal windows. Chat Paste pastes and sends messages in apps that support Ctrl+Enter.')));
+    //body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
+    body.add_child(wrappedLabel(translate('Use Paste or Chat Paste for images. The destination app must support pasting images.')));
 
     const credits = new St.BoxLayout({style_class: 'pastego-help-credits', vertical: true});
     credits.add_child(new St.Label({text: `${translate('Version %s', version)} · 2026`}));

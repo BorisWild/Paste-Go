@@ -1,4 +1,6 @@
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -9,21 +11,14 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {createHelpDialog} from './help.js';
-import {InputService} from './ipc.js';
+import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, InputService} from './ipc.js';
 import {Keyboard} from './keyboard.js';
 import {createTranslator} from './localization.js';
 import {PasteMenu} from './menu.js';
 
-const STATUS = {
-    active: 'capturing',
-    disabled: 'disabled',
-    starting: 'connecting mouse…',
-    'no-mouse': 'waiting for a mouse',
-    'device-error': 'cannot capture mouse',
-    'inactive-session': 'waiting for an active session',
-    busy: 'in use by another client',
-    unavailable: 'unavailable',
-};
+const INPUT_STATUS_XML = `<node><interface name="${INPUT_STATUS_INTERFACE}">
+  <property name="Status" type="(ss)" access="read"/>
+</interface></node>`;
 
 export default class PasteGo extends Extension {
     enable() {
@@ -32,22 +27,37 @@ export default class PasteGo extends Extension {
         this._armed = this._settings.get_boolean('autostart');
         this._state = 'disabled';
         this._mouse = '';
+        const extension = this;
+        this._inputStatus = Gio.DBusExportedObject.wrapJSObject(INPUT_STATUS_XML, {
+            get Status() { return [extension._state, extension._mouse]; },
+        });
+        this._inputStatus.export(Gio.DBus.session, INPUT_STATUS_PATH);
+        this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', [this._state, this._mouse]));
         this._help = null;
         this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate);
         this._menu = new PasteMenu(this._translate, action => this._paste(action));
         this._indicator = new PanelMenu.Button(0.5, 'Paste&Go');
-        this._indicator.add_child(new St.Icon({
+        const indicatorIcon = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        indicatorIcon.add_child(new St.Icon({
             icon_name: 'edit-paste-symbolic', style_class: 'system-status-icon',
         }));
-        this._toggle = new PopupMenu.PopupSwitchMenuItem(this._translate('Enable Paste&Go'), false);
+        this._disabledDot = new St.Widget({
+            style_class: 'pastego-disabled-dot',
+            x_align: Clutter.ActorAlign.END,
+            y_align: Clutter.ActorAlign.START,
+        });
+        indicatorIcon.add_child(this._disabledDot);
+        this._indicator.add_child(indicatorIcon);
+        this._toggle = new PopupMenu.PopupSwitchMenuItem('Paste & Go', false);
         this._toggle.connect('toggled', (_item, enabled) => {
             this._armed = enabled;
             this._settings.set_boolean('enabled', enabled);
             this._syncCapture();
         });
         this._indicator.menu.addMenuItem(this._toggle);
-        this._status = new PopupMenu.PopupMenuItem('', {reactive: false, can_focus: false});
-        this._indicator.menu.addMenuItem(this._status);
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._settingsItem = this._indicator.menu.addAction(this._translate('Settings'), () => this.openPreferences());
         this._helpItem = this._indicator.menu.addAction(this._translate('Help'), () => this._openHelp());
@@ -87,6 +97,7 @@ export default class PasteGo extends Extension {
     _syncCapture() {
         const enabled = this._canCapture();
         this._indicator.visible = !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
+        this._disabledDot.visible = !enabled;
         if (!this._indicator.visible)
             this._help?.close();
         this._toggle.setToggleState(this._armed && this._settings.get_boolean('enabled'));
@@ -104,25 +115,19 @@ export default class PasteGo extends Extension {
     }
 
     _showStatus(state, mouse) {
+        const changed = this._state !== state || this._mouse !== mouse;
         this._state = state;
         this._mouse = mouse;
         if (state !== 'active')
             this._cancelInteraction();
-        this._updateStatusLabel();
-    }
-
-    _updateStatusLabel() {
-        this._status.label.text = this._translate('Input Service') + ' · ' +
-            this._translate(STATUS[this._state] ?? STATUS.unavailable) +
-            (this._state === 'active' && this._mouse ? ` (${this._mouse})` : '');
+        if (changed)
+            this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', [state, mouse]));
     }
 
     _updateLanguage() {
         this._menu.updateLabels();
-        this._toggle.label.text = this._translate('Enable Paste&Go');
         this._settingsItem.label.text = this._translate('Settings');
         this._helpItem.label.text = this._translate('Help');
-        this._updateStatusLabel();
     }
 
     _gesture() {
@@ -182,12 +187,16 @@ export default class PasteGo extends Extension {
 
     disable() {
         this._ipc.destroy();
+        this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', ['unavailable', '']));
+        this._inputStatus.flush();
+        this._inputStatus.unexport();
+        this._inputStatus = null;
         this._cancelInteraction();
         this._help?.close();
         this._indicator.destroy();
         this._menu.destroy();
         this._keyboard.destroy();
         this._ipc = this._indicator = this._menu = this._keyboard = this._settings = null;
-        this._translate = this._settingsItem = this._helpItem = null;
+        this._translate = this._settingsItem = this._helpItem = this._disabledDot = null;
     }
 }

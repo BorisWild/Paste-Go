@@ -4,8 +4,19 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {listDevices} from './ipc.js';
+import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, listDevices} from './ipc.js';
 import {createTranslator, INTERFACE_LANGUAGES} from './localization.js';
+
+const STATUS = {
+    active: 'capturing',
+    disabled: 'disabled',
+    starting: 'connecting mouse…',
+    'no-mouse': 'waiting for a mouse',
+    'device-error': 'cannot capture mouse',
+    'inactive-session': 'waiting for an active session',
+    busy: 'in use by another client',
+    unavailable: 'unavailable',
+};
 
 export default class PasteGoPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -37,15 +48,17 @@ export default class PasteGoPreferences extends ExtensionPreferences {
                 settings.set_string('interface-language', choice);
         });
 
-        localize(this._switch(mouse, settings, 'enabled'), 'Enable PasteGo',
-            'Use the panel switch to enable capture for the current session.');
+        localize(this._switch(mouse, settings, 'enabled'), 'Enable extension',
+            'Use the panel switch to turn on the extension for this session.');
         localize(this._number(mouse, settings, 'long-press-duration', 150, 2000, 10), 'Long press duration', 'Milliseconds');
-        localize(this._number(mouse, settings, 'movement-tolerance', 1, 100, 1), 'Mouse movement tolerance',
-            'Determines how far the mouse can move during a right-click hold.');
+        localize(this._number(mouse, settings, 'movement-tolerance', 1, 100, 1), 'Mouse movement tolerance', 'Determines how far the mouse can move during a right-click hold.');
         localize(this._mouseChooser(window, mouse, settings, translate), 'Physical mouse');
         localize(this._number(paste, settings, 'paste-to-enter-delay', 0, 3000, 10), 'Delay after paste', 'Milliseconds');
+        const statusRow = localize(new Adw.ActionRow({use_markup: false}), 'Input device');
+        service.add(statusRow);
+        this._bindInputStatus(window, statusRow, settings, translate);
         localize(this._switch(service, settings, 'autostart'), 'Autostart',
-            'Enable capture automatically at GNOME login.');
+            'Enable extension automatically at GNOME login.');
         localize(this._switch(service, settings, 'debug-logging'), 'Debug logging',
             'Log mouse gestures and paste diagnostics to the journal.');
 
@@ -64,6 +77,39 @@ export default class PasteGoPreferences extends ExtensionPreferences {
             return false;
         });
         syncLanguage();
+    }
+
+    _bindInputStatus(window, row, settings, translate) {
+        const cancellable = new Gio.Cancellable();
+        let proxy = null;
+        const proxySignals = [];
+        const sync = () => {
+            const [state, mouse] = proxy?.get_cached_property('Status')?.deepUnpack() ?? ['unavailable', ''];
+            const label = translate(STATUS[state] ?? STATUS.unavailable);
+            row.subtitle = state === 'active' && mouse ? `${label} (${mouse})` : label;
+        };
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+            null, 'org.gnome.Shell', INPUT_STATUS_PATH, INPUT_STATUS_INTERFACE, cancellable, (_source, result) => {
+                try {
+                    proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                } catch {
+                    return;
+                }
+                if (cancellable.is_cancelled())
+                    return;
+                proxySignals.push(proxy.connect('g-properties-changed', sync));
+                proxySignals.push(proxy.connect('notify::g-name-owner', sync));
+                sync();
+            });
+        const languageSignal = settings.connect('changed::interface-language', sync);
+        window.connect('close-request', () => {
+            cancellable.cancel();
+            for (const signal of proxySignals)
+                proxy.disconnect(signal);
+            settings.disconnect(languageSignal);
+            return false;
+        });
+        sync();
     }
 
     _switch(group, settings, key) {

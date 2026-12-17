@@ -19,12 +19,11 @@ export class PasteMenu {
         this._manager.addMenu(this._menu);
 
         this._addItem('Paste', 'edit-paste-symbolic', null, () => onAction({}));
-        this._addItem('Paste & Enter', 'edit-paste-symbolic', '↵', () => onAction({afterPaste: 'Enter'}));
+        this._addItem('Paste & Enter', 'input-keyboard-symbolic', '↵', () => onAction({afterPaste: 'Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._addItem('Chat Paste & Go', 'edit-paste-symbolic', '↵', () => onAction({afterPaste: 'Ctrl+Enter'}));
+        this._addItem('Chat Paste', 'chat-message-new-symbolic', '↵', () => onAction({afterPaste: 'Ctrl+Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        //this._addItem('Terminal Paste', 'utilities-terminal-symbolic', null, () => onAction({terminal: true}));
-        this._addItem('Terminal Paste & Enter', 'utilities-terminal-symbolic', '↵',
+        this._addItem('Terminal Paste', 'utilities-terminal-symbolic', '↵',
             () => onAction({terminal: true, afterPaste: 'Enter'}));
         this._menu.actor.connect('captured-event', (_actor, event) => {
             const type = event.type();

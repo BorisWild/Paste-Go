@@ -7,7 +7,7 @@
     </key>
     <key name="enabled" type="b"><default>true</default><summary>Enable PasteGo</summary></key>
     <key name="long-press-duration" type="u">
-      <range min="150" max="2000"/><default>400</default><summary>Long press duration in milliseconds</summary>
+      <range min="150" max="2000"/><default>300</default><summary>Long press duration in milliseconds</summary>
     </key>
     <key name="paste-to-enter-delay" type="u">
       <range min="0" max="3000"/><default>200</default><summary>Delay after paste in milliseconds</summary>
