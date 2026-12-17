@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GUdev from 'gi://GUdev?version=1.0';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -15,6 +16,7 @@ import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, InputService} from './ipc.js'
 import {Keyboard} from './keyboard.js';
 import {createTranslator} from './localization.js';
 import {PasteMenu} from './menu.js';
+import {touchpadEnabled} from './touchpad.js';
 
 const INPUT_STATUS_XML = `<node><interface name="${INPUT_STATUS_INTERFACE}">
   <property name="Touchpad" type="(ss)" access="read"/>
@@ -68,6 +70,13 @@ export default class PasteGo extends Extension {
         this._helpItem = this._indicator.menu.addAction(this._translate('Help'), () => this._openHelp());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._ipc = new InputService((...status) => this._showStatus(...status), () => this._gesture());
+        this._devices = GUdev.Client.new(['input']);
+        this._devices.connectObject('uevent', (_client, action, device) => {
+            if (['add', 'remove', 'change'].includes(action) &&
+                device.get_name().startsWith('event') &&
+                this._touchpad.get_string('send-events') === 'disabled-on-external-mouse')
+                this._syncCapture();
+        }, this._indicator);
         this._touchpad.connectObject('changed', () => this._syncCapture(), this._indicator);
         this._settings.connectObject('changed', (_settings, key) => {
             if (key === 'interface-language')
@@ -112,7 +121,7 @@ export default class PasteGo extends Extension {
             this._ipc.setCapture(null);
             return;
         }
-        const padEnabled = this._touchpad.get_string('send-events') !== 'disabled';
+        const padEnabled = touchpadEnabled(this._touchpad.get_string('send-events'), this._devices);
         this._ipc.setCapture([
             this._settings.get_uint('long-press-duration'),
             this._settings.get_uint('movement-tolerance'),
@@ -219,6 +228,7 @@ export default class PasteGo extends Extension {
         this._menu.destroy();
         this._keyboard.destroy();
         this._ipc = this._indicator = this._menu = this._keyboard = this._touchpad = this._settings = null;
+        this._devices = null;
         this._translate = this._settingsItem = this._helpItem = this._disabledDot = null;
     }
 }

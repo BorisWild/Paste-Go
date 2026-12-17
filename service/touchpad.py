@@ -123,10 +123,11 @@ class VirtualPad(UInput):
 
 
 class Touchpad:
-    def __init__(self, device, client, options, open_menu, on_error):
+    def __init__(self, device, client, options, open_menu, on_error, on_status_changed):
         corner, two, areas, duration = options
         self.device, self.options, self.client = device, options, client
         self.on_error = on_error
+        self.on_status_changed = on_status_changed
         self.watch = self.timer = self.activation = 0
         self.virtual = None
         self.grabbed = False
@@ -154,6 +155,7 @@ class Touchpad:
                                               bustype=info.bustype, vendor=info.vendor,
                                               product=info.product, version=info.version,
                                               input_props=props, phys='pastego/touchpad')
+                    self.classification_retries = iter((500, 1000, 2000))
                     self.activation = GLib.timeout_add(350, self._activate)
                     self.state = 'starting'
                 except (OSError, ValueError, UInputError):
@@ -184,7 +186,11 @@ class Touchpad:
                        d.get_property('ID_INPUT_TOUCHPAD') == '1' and
                        d.get_property('LIBINPUT_IGNORE_DEVICE') != '1'
                        for d in self.client.query_by_subsystem('input')):
-                self._fallback()
+                # Keep the same clone alive while udev finishes processing it.
+                delay = next(self.classification_retries, None)
+                if delay is None:
+                    raise OSError('virtual touchpad was not classified')
+                self.activation = GLib.timeout_add(delay, self._activate)
                 return GLib.SOURCE_REMOVE
             self.physical.grab()
             self.grabbed = True
@@ -193,6 +199,7 @@ class Touchpad:
         except Exception:
             self.activation = 0
             self._fallback()
+        self.on_status_changed()
         return GLib.SOURCE_REMOVE
 
     def _button(self, code, value):

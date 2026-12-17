@@ -66,11 +66,23 @@ export class InputService {
         this._bus = bus;
         this._owner = owner;
         this._legacy = false;
-        this._subscription = bus.signal_subscribe(owner, BUS_NAME, 'LongPress', OBJECT_PATH,
-            null, Gio.DBusSignalFlags.NONE, (_bus, _from, _path, _iface, _signal, parameters) => {
-                const [token, timestamp] = parameters.deepUnpack();
+        this._statusRevision = 0;
+        // Dispatch status and gestures together so activation precedes the first hold.
+        this._subscription = bus.signal_subscribe(owner, BUS_NAME, null, OBJECT_PATH,
+            null, Gio.DBusSignalFlags.NONE, (_bus, _from, _path, _iface, signal, parameters) => {
+                const [token, ...args] = parameters.deepUnpack();
+                if (!this._parameters || token !== this._token)
+                    return;
+                if (signal === 'StatusChanged') {
+                    this._statusRevision++;
+                    this._onStatus(...args);
+                    return;
+                }
+                if (signal !== 'LongPress')
+                    return;
+                const [timestamp] = args;
                 const age = GLib.get_monotonic_time() - timestamp;
-                if (this._parameters && token === this._token && age >= 0 && age < 600_000)
+                if (age >= 0 && age < 600_000)
                     this._onGesture();
             });
         this._renew();
@@ -97,6 +109,7 @@ export class InputService {
         const request = new Gio.Cancellable();
         this._request = request;
         const parameters = this._parameters;
+        const statusRevision = this._statusRevision;
         const args = this._legacy ? parameters.slice(0, 4) : parameters;
         call(this._bus, this._owner, this._legacy ? 'Renew' : 'RenewV2',
             new GLib.Variant(this._legacy ? '(suusb)' : '(suusbbbb)', [this._token, ...args]),
@@ -110,7 +123,8 @@ export class InputService {
                     this._renew();
                     return;
                 }
-                if (this._parameters === parameters)
+                // A notification can supersede the snapshot in the renewal reply.
+                if (this._parameters === parameters && this._statusRevision === statusRevision)
                     this._onStatus(...(reply ?? ['unavailable', '']));
                 if (this._parameters !== parameters)
                     this._renew();

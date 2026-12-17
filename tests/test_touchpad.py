@@ -112,11 +112,15 @@ class Relay(unittest.TestCase):
         self.open = Mock(return_value=True)
         self.error = Mock()
 
-    def pad(self, corner=True, two=True, areas=True):
+    def pad(self, corner=True, two=True, areas=True, controller=None):
+        open_menu = controller._open_menu if controller else self.open
+        status_changed = controller._status_changed if controller else Mock()
         with patch('touchpad.InputDevice', return_value=self.device), patch('touchpad.VirtualPad'), \
                 patch('touchpad.fcntl.ioctl'), patch('touchpad.GLib.unix_fd_add_full', return_value=0), \
                 patch('touchpad.GLib.timeout_add', return_value=0):
-            pad = Touchpad(Mock(), self.client, (corner, two, areas, 300), self.open, self.error)
+            pad = Touchpad(SimpleNamespace(id='a', name='ASUS', path='/dev/input/event99'),
+                           self.client, (corner, two, areas, 300),
+                           open_menu, self.error, status_changed)
         self.addCleanup(pad.close)
         return pad
 
@@ -128,7 +132,18 @@ class Relay(unittest.TestCase):
     def test_unclassified_virtual_and_clickfinger(self):
         self.client.query_by_subsystem.return_value = []
         pad = self.pad()
-        pad._activate()
+        virtual = pad.virtual
+        virtual.sysname = 'input99'
+        with patch('touchpad.GLib.timeout_add', return_value=0) as schedule:
+            for delay in (500, 1000, 2000):
+                self.assertEqual(pad._activate(), GLib.SOURCE_REMOVE)
+                schedule.assert_called_with(delay, pad._activate)
+                self.assertEqual(pad.state, 'starting')
+                virtual.close.assert_not_called()
+            pad._activate()
+            self.assertEqual(schedule.call_count, 3)
+        virtual.close.assert_called_once()
+        pad.on_status_changed.assert_called_once()
         self.assertEqual(pad.state, 'passive')
         self.device.grab.assert_not_called()
         self.assertIsNone(self.pad(areas=False).virtual)
@@ -142,14 +157,44 @@ class Relay(unittest.TestCase):
         pad.gesture.expire(1)
         self.open.assert_not_called()
 
-    def test_full_frames(self):
-        pad = self.pad()
-        virtual = pad.virtual
-        virtual.sysname = 'input99'
+    def classify_virtual(self, pad):
+        pad.virtual.sysname = 'input99'
         dev = Mock()
         dev.get_sysfs_path.return_value = '/sys/devices/virtual/input/input99/event99'
         dev.get_property.side_effect = lambda name: '1' if name == 'ID_INPUT_TOUCHPAD' else None
         self.client.query_by_subsystem.return_value = [dev]
+
+    def test_delayed_classification_activates_same_clone(self):
+        pad = self.pad()
+        virtual = pad.virtual
+        virtual.sysname = 'input99'
+        self.client.query_by_subsystem.return_value = []
+        with patch('touchpad.GLib.timeout_add', return_value=0) as schedule:
+            pad._activate()
+        self.device.grab.assert_not_called()
+        pad.on_status_changed.assert_not_called()
+        self.classify_virtual(pad)
+        self.assertEqual(schedule.call_args.args[1](), GLib.SOURCE_REMOVE)
+        self.assertIs(pad.virtual, virtual)
+        self.assertEqual(pad.state, 'active')
+        self.device.grab.assert_called_once()
+        pad.on_status_changed.assert_called_once()
+
+    def test_close_cancels_classification_retry(self):
+        pad = self.pad()
+        pad.virtual.sysname = 'input99'
+        self.client.query_by_subsystem.return_value = []
+        with patch('touchpad.GLib.timeout_add', return_value=42):
+            pad._activate()
+        with patch('touchpad.GLib.source_remove') as remove:
+            pad.close()
+            remove.assert_called_once_with(42)
+        self.device.grab.assert_not_called()
+
+    def test_full_frames(self):
+        pad = self.pad()
+        virtual = pad.virtual
+        self.classify_virtual(pad)
         pad._activate()
         self.device.grab.assert_called_once()
         events = [(e.EV_ABS, k, v) for k, v in [(e.ABS_MT_TRACKING_ID, 1), (X, 300), (Y, 400),
@@ -167,9 +212,9 @@ class Relay(unittest.TestCase):
     def test_independent_lifetime(self):
         c = Controller(Mock())
         c.capture = mouse = Mock()
-        c.devices.touchpads.return_value = [SimpleNamespace(id='a', name='pad')]
+        c.devices.touchpads.return_value = [SimpleNamespace(id='a', name='ASUS')]
         with patch('main.Touchpad', return_value=self.pad(False)):
-            self.assertEqual(c.touchpad(False, True, True, 300), ('active', 'pad'))
+            self.assertEqual(c.touchpad(False, True, True, 300), ('active', 'ASUS'))
             c.touchpad(False, False, True, 300)
             self.device.close.assert_called_once()
             mouse.close.assert_not_called()
@@ -179,6 +224,8 @@ class Relay(unittest.TestCase):
         iface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
         bus = InputBus.__new__(InputBus)
         bus.sleeping = False
+        bus.connection = Mock(is_closed=lambda: False)
+        bus.reported_status = None
         bus.controller = Mock()
         bus.controller.request.return_value = ('no-mouse', '')
         bus.controller.touchpad.return_value = ('active', 'ASUS')
@@ -195,6 +242,7 @@ class Relay(unittest.TestCase):
 
     def test_suspend_releases_both_devices(self):
         bus = InputBus.__new__(InputBus)
+        bus.owner = None
         c = bus.controller = Controller(Mock())
         c.pad = pad = Mock()
         c.capture = mouse = Mock()
@@ -205,6 +253,40 @@ class Relay(unittest.TestCase):
         self.assertIsNone(bus.owner)
         bus._sleep(None, None, None, None, None, GLib.Variant('(b)', (False,)))
         self.assertFalse(bus.sleeping)
+
+    def test_first_corner_hold_follows_activation_notification_without_renewal(self):
+        controller = Controller(Mock())
+        controller.devices.mice.return_value = []
+        controller.devices.touchpads.return_value = [SimpleNamespace(id='a', name='ASUS')]
+        bus = controller.bus = InputBus.__new__(InputBus)
+        bus.controller = controller
+        bus.connection = Mock(is_closed=lambda: False)
+        bus.sleeping = False
+        bus.owner = bus.token = bus.reported_status = None
+        bus._find_session = Mock(return_value=('/session', {}))
+        token = '12345678-0000-0000-0000-000000000000'
+        args = GLib.Variant('(suusbbbb)', (token, 300, 10, '', False, True, True, True))
+        pad = self.pad(controller=controller)
+        self.classify_virtual(pad)
+        invocation = Mock()
+        with patch('main.Touchpad', return_value=pad):
+            bus._method(None, ':1.1', None, None, 'RenewV2', args, invocation)
+        self.assertEqual(invocation.return_value.call_args.args[0].unpack(),
+                         ('no-mouse', '', 'starting', 'ASUS'))
+
+        pad._activate()
+        pad.frame = [(e.EV_ABS, e.ABS_MT_TRACKING_ID, 1),
+                     (e.EV_ABS, X, 1000), (e.EV_ABS, Y, 690),
+                     (e.EV_KEY, e.BTN_LEFT, 1)]
+        pad._report(.4)
+        pad.gesture.expire(.7)
+
+        initial, active, gesture = [c.args for c in bus.connection.emit_signal.call_args_list]
+        self.assertEqual([msg[0] for msg in (initial, active, gesture)], [':1.1'] * 3)
+        self.assertEqual([msg[3] for msg in (initial, active, gesture)],
+                         ['StatusChanged', 'StatusChanged', 'LongPress'])
+        self.assertEqual(active[4].unpack(), (token, 'no-mouse', '', 'active', 'ASUS'))
+        self.assertEqual(gesture[4].unpack()[0], token)
 
     def test_write_failure_falls_back_to_read_only(self):
         c = Controller(Mock())

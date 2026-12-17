@@ -28,6 +28,7 @@ class Controller:
         self.state = 'disabled'
         self.retry_after = 0
         self.pad = None
+        self.pad_state = 'disabled'
         self.pad_retry = 0
         self.pad_failed = None
         self.debug = False
@@ -44,8 +45,17 @@ class Controller:
         if self.capture:
             self.capture.duration = duration / 1000
             self.capture.tolerance = tolerance
-        name = self.capture.mouse.name if self.capture else ''
-        return self.state, name
+        return self._mouse_status()
+
+    def _mouse_status(self):
+        return self.state, self.capture.mouse.name if self.capture else ''
+
+    def _touchpad_status(self):
+        return (self.pad.state, self.pad.device.name) if self.pad else (self.pad_state, '')
+
+    def _status_changed(self):
+        if self.bus:
+            self.bus.status_changed(self._mouse_status() + self._touchpad_status())
 
     def touchpad(self, corner, two, areas, duration):
         options = (corner, two, areas, duration)
@@ -54,11 +64,12 @@ class Controller:
         if not (corner or two):
             self.pad_failed = None
             self.pad_retry = 0
-            return 'disabled', ''
+            self.pad_state = 'disabled'
+            return self._touchpad_status()
         if self.pad:
-            return self.pad.state, self.pad.device.name
+            return self._touchpad_status()
         if time.monotonic() < self.pad_retry:
-            return 'device-error', ''
+            return self._touchpad_status()
         candidates = self.devices.touchpads()
         for device in candidates:
             try:
@@ -68,18 +79,18 @@ class Controller:
                     continue
                 self.pad = Touchpad(device, self.devices.client,
                                     (False, two, areas, duration) if passive else options,
-                                    self._open_menu, self._pad_error)
+                                    self._open_menu, self._pad_error, self._status_changed)
                 if passive:
                     self.pad.options = options
                     self.pad.state = 'passive'
-                return self.pad.state, device.name
+                return self._touchpad_status()
             except Exception as error:
                 if self.debug:
                     LOG.debug('Touchpad unavailable: %s', error)
         if candidates:
             self.pad_retry = time.monotonic() + 2
-            return 'device-error', ''
-        return 'no-touchpad', ''
+        self.pad_state = 'device-error' if candidates else 'no-touchpad'
+        return self._touchpad_status()
 
     def _pad_error(self, error):
         if self.debug:
@@ -88,6 +99,8 @@ class Controller:
             self.pad_failed = self.pad.device.id
         self._close_pad()
         self.pad_retry = time.monotonic() + .5
+        self.pad_state = 'device-error'
+        self._status_changed()
 
     def _close_pad(self):
         if self.pad:
@@ -101,6 +114,8 @@ class Controller:
         if action == 'remove':
             if self.pad and device.get_sysfs_path() == self.pad.device.sysfs_path:
                 self._close_pad()
+                self.pad_state = 'no-touchpad'
+                self._status_changed()
             if device.get_sysfs_path() == self.pad_failed:
                 self.pad_failed = None
         if (action == 'remove' and self.capture and
@@ -108,6 +123,7 @@ class Controller:
             self._close_mouse()
             self.state = 'no-mouse'
             self.retry_after = 0
+            self._status_changed()
         # The next renewal discovers newly connected mice, after udev has settled.
 
     def _reconcile(self):
@@ -144,6 +160,8 @@ class Controller:
                 LOG.debug('Mouse captured')
         except Exception as error:
             self._mouse_error(error)
+        else:
+            self._status_changed()
         return GLib.SOURCE_REMOVE
 
     def _open_menu(self):
@@ -160,6 +178,7 @@ class Controller:
         self._close_mouse()
         self.state = 'device-error'
         self.retry_after = time.monotonic() + 1
+        self._status_changed()
 
     def _close_mouse(self):
         if self.activation:
@@ -181,6 +200,7 @@ class Controller:
         self.pad_retry = 0
         self.pad_failed = None
         self.state = 'disabled'
+        self.pad_state = 'disabled'
         self.retry_after = 0
 
 

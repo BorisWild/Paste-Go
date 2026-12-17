@@ -41,6 +41,13 @@ XML = f'''<node><interface name="{BUS_NAME}">
   </method>
   <method name="Release"><arg type="s" direction="in" name="token"/></method>
   <method name="ListDevices"><arg type="a(ss)" direction="out" name="devices"/></method>
+  <signal name="StatusChanged">
+    <arg type="s" name="token"/>
+    <arg type="s" name="state"/>
+    <arg type="s" name="mouse"/>
+    <arg type="s" name="pad_state"/>
+    <arg type="s" name="pad"/>
+  </signal>
   <signal name="LongPress"><arg type="s" name="token"/><arg type="t" name="timestamp_us"/></signal>
 </interface></node>'''
 
@@ -59,6 +66,7 @@ class InputBus:
         self.controller = controller
         self.quit_loop = quit_loop
         self.owner = self.token = self.session = None
+        self.reported_status = None
         self.deadline = 0
         self.blocked_session = None
         self.sleeping = False
@@ -110,6 +118,7 @@ class InputBus:
                 if (sender, args[0]) == (self.owner, self.token):
                     options = args[5:] or (False, False, False)
                     pad = self.controller.touchpad(*options, args[1])
+                    self.status_changed(state + pad)
                 reply = (GLib.Variant('(ssss)', state + pad) if method == 'RenewV2'
                          else GLib.Variant('(ss)', state))
             elif method == 'Release':
@@ -189,6 +198,16 @@ class InputBus:
         if path == self.blocked_session:
             self.blocked_session = None
 
+    def status_changed(self, status):
+        if self.owner is None or status == self.reported_status or self.connection.is_closed():
+            return
+        try:
+            self.connection.emit_signal(self.owner, OBJECT_PATH, BUS_NAME, 'StatusChanged',
+                                        GLib.Variant('(sssss)', (self.token, *status)))
+        except GLib.Error:
+            return  # The connection can close while queuing a notification.
+        self.reported_status = status
+
     def open_menu(self):
         if (self.owner is None or self.connection.is_closed()
                 or time.monotonic() >= self.deadline):
@@ -202,9 +221,11 @@ class InputBus:
             self.release()
 
     def release(self):
-        self.owner = self.token = self.session = None
-        self.session_properties = {}
         self.controller.release()
+        self.status_changed(('disabled', '', 'disabled', ''))
+        self.owner = self.token = self.session = None
+        self.reported_status = None
+        self.session_properties = {}
 
     def _name_lost(self, _conn, _name):
         self.release()
