@@ -54,6 +54,8 @@ import sys
 from gi.repository import Gio
 settings = Gio.Settings.new('org.gnome.shell')
 for key in ('enabled-extensions', 'disabled-extensions'):
+    if key not in settings.props.settings_schema.list_keys():
+        continue
     values = settings.get_strv(key)
     if sys.argv[1] in values:
         settings.set_strv(key, [item for item in values if item != sys.argv[1]])

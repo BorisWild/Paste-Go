@@ -20,13 +20,15 @@ function wrappedLabel(text) {
 }
 
 export function createHelpDialog(translate, version) {
+    const vertical = typeof Clutter.Orientation !== 'undefined' && 'orientation' in St.BoxLayout.prototype
+        ? {orientation: Clutter.Orientation.VERTICAL} : {vertical: true};
     const dialog = new ModalDialog({styleClass: 'pastego-help', shouldFadeOut: false});
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
         title: translate('Copy. Paste. Go!'),
         description: translate('Hold the right mouse button, press and hold the bottom-right corner of the touchpad, or rest two fingers on it without pressing.'),
     }));
 
-    const body = new St.BoxLayout({style_class: 'pastego-help-body', vertical: true});
+    const body = new St.BoxLayout({style_class: 'pastego-help-body', ...vertical});
     dialog.contentLayout.add_child(new St.ScrollView({
         style_class: 'pastego-help-scroll',
         child: body,
@@ -34,7 +36,7 @@ export function createHelpDialog(translate, version) {
         vscrollbar_policy: St.PolicyType.AUTOMATIC,
     }));
 
-    const commands = new St.BoxLayout({style_class: 'pastego-help-commands', vertical: true});
+    const commands = new St.BoxLayout({style_class: 'pastego-help-commands', ...vertical});
     body.add_child(commands);
     for (const [command, shortcut] of COMMANDS) {
         const row = new St.BoxLayout({style_class: 'pastego-help-command'});
@@ -49,7 +51,7 @@ export function createHelpDialog(translate, version) {
     //body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
     body.add_child(wrappedLabel(translate('Use Paste or Chat Paste for images. The destination app must support pasting images.')));
 
-    const credits = new St.BoxLayout({style_class: 'pastego-help-credits', vertical: true});
+    const credits = new St.BoxLayout({style_class: 'pastego-help-credits', ...vertical});
     credits.add_child(new St.Label({text: `${translate('Version %s', version)} · 2026`}));
     credits.add_child(new St.Label({text: translate('Created by BorisWild and Codex')}));
     credits.add_child(new St.Label({text: 'boriswild@gmail.com'}));

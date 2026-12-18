@@ -114,10 +114,10 @@ class VirtualPad(UInput):
             self.close()
             raise
 
-    def _find_device(self, fd):
+    def _find_device(self, fd=None):
         # UI_GET_SYSNAME, without opening the virtual event node.
         buf = bytearray(64)
-        fcntl.ioctl(fd, 0x8040552c, buf)
+        fcntl.ioctl(self.fd if fd is None else fd, 0x8040552c, buf)
         self.sysname = buf.split(b'\0')[0].decode()
         return None
 

@@ -1,0 +1,77 @@
+name: Ubuntu compatibility
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-bin unzip
+          bash tests/test_bundles.sh
+          python3 scripts/build-extension.py --all-lts
+          python3 scripts/package.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pastego-extensions
+          path: dist/*.zip
+
+  desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update package index
+        run: sudo apt-get -o Acquire::Retries=3 update
+      - name: Install GNOME desktop test dependencies
+        id: packages
+        run: |
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            gnome-shell gjs ibus gnome-session-bin dbus-x11 xvfb xauth xwayland \
+            gsettings-desktop-schemas libgl1-mesa-dri python3-evdev python3-gi \
+            gir1.2-gtk-3.0 gir1.2-gudev-1.0 libglib2.0-bin unzip
+      - name: Test GNOME 46 on X11
+        run: bash tests/ci-desktop.sh x11
+      - name: Test GNOME 46 on Wayland
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: bash tests/ci-desktop.sh wayland
+      - name: Save desktop logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-logs
+          path: ${{ runner.temp }}/pastego-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ubuntu: '20.04', shell: '3.36', gtk: 'gir1.2-gtk-3.0' }
+          - { ubuntu: '22.04', shell: '42', gtk: 'gir1.2-adw-1' }
+          - { ubuntu: '24.04', shell: '46', gtk: 'gir1.2-adw-1' }
+          - { ubuntu: '26.04', shell: '50', gtk: 'gir1.2-adw-1' }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test stock packages and preferences
+        run: |
+          docker run --rm -v "$PWD:/project:ro" -w /project \
+            -e DEBIAN_FRONTEND=noninteractive -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TARGET=${{ matrix.shell }} -e GTK=${{ matrix.gtk }} \
+            ubuntu:${{ matrix.ubuntu }} bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends python3-evdev python3-gi gir1.2-gudev-1.0 libglib2.0-bin gjs "$GTK" unzip xvfb xauth dbus-x11
+              python3 -c "import evdev, gi; gi.require_version(\"GUdev\", \"1.0\")"
+              python3 -m unittest discover -s tests -v
+              if [ "$TARGET" != 3.36 ]; then gjs -m tests/test_touchpad_mode.js; fi
+              dbus-run-session -- xvfb-run -a bash tests/test_preferences.sh "$TARGET"
+            '

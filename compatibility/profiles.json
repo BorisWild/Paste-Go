@@ -1,0 +1,6 @@
+{
+  "20.04": {"gnome":"3.36", "profile":"Legacy", "sessions":["x11"], "status":"Experimental"},
+  "22.04": {"gnome":"42", "profile":"Transitional", "sessions":["x11","wayland"], "status":"Experimental"},
+  "24.04": {"gnome":"46", "profile":"Modern", "sessions":["x11","wayland"], "status":"Experimental"},
+  "26.04": {"gnome":"50", "profile":"Modern", "sessions":["wayland"], "status":"Experimental"}
+}

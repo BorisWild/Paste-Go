@@ -1,10 +1,10 @@
-install_extension() (
-    local project=$1 uuid=$2 bundle
+prepare_extension() {
+    shell_version=$("$project/scripts/check-compatibility.sh" --target)
     bundle=$(mktemp -d)
     trap 'rm -rf -- "$bundle"' EXIT
-    cp -a -- "$project/extension/." "$bundle/"
-    glib-compile-schemas --strict "$bundle/schemas"
-    cd -- "$bundle"
-    zip -q -r "$uuid.zip" metadata.json ./*.js stylesheet.css schemas
-    gnome-extensions install --force "$bundle/$uuid.zip"
-)
+    /usr/bin/python3 -B "$project/scripts/build-extension.py" --gnome "$shell_version" --output "$bundle"
+}
+
+install_extension() {
+    gnome-extensions install --force "$bundle/pastego-gnome-$shell_version.zip"
+}

@@ -1,5 +1,5 @@
 function isExternalMouse(device) {
-    if (!device.get_device_file()?.startsWith('/dev/input/event') ||
+    if (!(device.get_device_file() || '').startsWith('/dev/input/event') ||
         device.get_property('ID_INPUT_MOUSE') !== '1' ||
         (device.get_property('ID_SEAT') || 'seat0') !== 'seat0' ||
         device.get_property('ID_INPUT_POINTINGSTICK') === '1' ||
@@ -9,7 +9,8 @@ function isExternalMouse(device) {
         return false;
 
     // Bluetooth event nodes may lack ID_BUS. PRODUCT starts with the input bus.
-    const bus = device.get_parent()?.get_property('PRODUCT')?.split('/')[0];
+    const parent = device.get_parent();
+    const bus = (parent && parent.get_property('PRODUCT') || '').split('/')[0];
     return ['3', '5'].includes(bus) ||
         ['usb', 'bluetooth'].includes(device.get_property('ID_BUS'));
 }

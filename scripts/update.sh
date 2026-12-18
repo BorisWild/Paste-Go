@@ -16,6 +16,13 @@ if [[ ! -f $ext_dir/metadata.json ]]; then
 fi
 
 source "$project/scripts/lib/extension.sh"
-install_extension "$project" "$uuid"
+prepare_extension
+install_extension
+for file in "$project"/service/*.py; do
+    if ! cmp -s "$file" "/usr/local/lib/pastego/${file##*/}"; then
+        echo 'Input service differs from this release. Run ./scripts/install.sh to update it.'
+        break
+    fi
+done
 
 printf 'PasteGo extension updated. Sign out and sign back in to load this version.\n'

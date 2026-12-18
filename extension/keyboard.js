@@ -34,8 +34,12 @@ function readClipboardText(selection, formats, cancellable, callback) {
                 const bytes = stream.steal_as_bytes();
                 const encoding = format.toLowerCase() === 'string' ? 'iso-8859-1' : 'utf-8';
                 const data = bytes.get_data();
-                const text = new TextDecoder(encoding, {fatal: true}).decode(data);
-                readable = text.length > 0;
+                if (typeof TextDecoder === 'undefined') {
+                    const [converted, consumed] = GLib.convert(data, 'UTF-8', encoding);
+                    readable = consumed === data.length && converted.length > 0;
+                } else {
+                    readable = new TextDecoder(encoding, {fatal: true}).decode(data).length > 0;
+                }
             }
         } catch {
             // Clipboard owners may disappear, return malformed text or time out.
@@ -50,13 +54,15 @@ export class Keyboard {
         this._canAct = canAct;
         this._translate = translate;
         this._selection = global.display.get_selection();
-        this._device = Clutter.get_default_backend().get_default_seat()
+        this._device = (typeof global.stage.get_context === 'function'
+            ? global.stage.get_context().get_backend()
+            : Clutter.get_default_backend()).get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     }
 
     start(window, {terminal = false, afterPaste = null}) {
         this.cancel();
-        if (!window?.get_compositor_private() || !this._canAct()) {
+        if (!window || !window.get_compositor_private() || !this._canAct()) {
             this._debug('Paste skipped: target window or input service unavailable');
             return;
         }
@@ -75,7 +81,7 @@ export class Keyboard {
                 this.cancel('clipboard owner changed');
         });
 
-        const formats = this._selection.get_mimetypes(CLIPBOARD) ?? [];
+        const formats = this._selection.get_mimetypes(CLIPBOARD) || [];
         if (formats.some(format => format.toLowerCase().startsWith('image/'))) {
             if (terminal || afterPaste === 'Enter') {
                 this.cancel('image clipboard requires Paste or Chat Paste');
@@ -114,7 +120,7 @@ export class Keyboard {
         }
         if (current !== action.window)
             action.window.activate(global.display.get_current_time_roundtrip());
-        const deadline = GLib.get_monotonic_time() + 250_000;
+        const deadline = GLib.get_monotonic_time() + 250000;
         const verify = () => {
             if (this._focused(action))
                 this._paste(action);
@@ -140,8 +146,8 @@ export class Keyboard {
             keys.push(Clutter.KEY_Shift_L);
         // X11 resolves virtual key symbols in the active layout. On standard Russian,
         // the key at V is Cyrillic М, the same physical key used for paste.
-        const russianX11 = !Meta.is_wayland_compositor() &&
-            getInputSourceManager().currentSource?.id === 'ru';
+        const russianX11 = typeof Meta.is_wayland_compositor === 'function' && !Meta.is_wayland_compositor() &&
+            (getInputSourceManager().currentSource || {}).id === 'ru';
         keys.push(russianX11 ? Clutter.KEY_Cyrillic_em : Clutter.KEY_v);
         action.pasted = true;
         if (!this._send(keys, action.shortcut) || !action.afterPaste) {
@@ -199,7 +205,7 @@ export class Keyboard {
 
     _debug(message) {
         if (this._settings.get_boolean('debug-logging'))
-            console.log(`[PasteGo] ${message}`);
+            log(`[PasteGo] ${message}`);
     }
 
     cancel(reason) {

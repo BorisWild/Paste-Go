@@ -31,6 +31,8 @@ class Controller:
         self.pad_state = 'disabled'
         self.pad_retry = 0
         self.pad_failed = None
+        self.pad_reason = self.mouse_reason = ''
+        self.pad_requested = (False, False)
         self.debug = False
         self.uevent = devices.client.connect('uevent', self._hotplug)
 
@@ -57,7 +59,28 @@ class Controller:
         if self.bus:
             self.bus.status_changed(self._mouse_status() + self._touchpad_status())
 
+    def capabilities(self):
+        """Report current operation without opening devices or changing the lease."""
+        pad_state, pad_name = self._touchpad_status()
+        mouse_state, mouse_name = self._mouse_status()
+        corner, two = ('unavailable' if requested else 'disabled'
+                       for requested in self.pad_requested)
+        if self.pad:
+            if self.pad.options[0]:
+                corner = 'active' if self.pad.grabbed else (
+                    'starting' if pad_state == 'starting' else 'unavailable')
+            if self.pad.options[1]:
+                two = 'active'
+        return {
+            'mouse': mouse_state, 'mouse-name': mouse_name,
+            'touchpad': pad_state, 'touchpad-name': pad_name,
+            'corner': corner, 'two-fingers': two,
+            'touchpad-reason': self.pad_reason if pad_state == 'device-error' else '',
+            'mouse-reason': self.mouse_reason if mouse_state == 'device-error' else '',
+        }
+
     def touchpad(self, corner, two, areas, duration):
+        self.pad_requested = (corner, two)
         options = (corner, two, areas, duration)
         if self.pad and self.pad.options != options:
             self._close_pad()
@@ -70,6 +93,7 @@ class Controller:
             return self._touchpad_status()
         if time.monotonic() < self.pad_retry:
             return self._touchpad_status()
+        self.pad_reason = ''
         candidates = self.devices.touchpads()
         for device in candidates:
             try:
@@ -85,6 +109,10 @@ class Controller:
                     self.pad.state = 'passive'
                 return self._touchpad_status()
             except Exception as error:
+                if isinstance(error, PermissionError):
+                    self.pad_reason = 'access-denied'
+                elif isinstance(error, ValueError) and not self.pad_reason:
+                    self.pad_reason = 'unsupported'
                 if self.debug:
                     LOG.debug('Touchpad unavailable: %s', error)
         if candidates:
@@ -98,6 +126,7 @@ class Controller:
         if self.pad.grabbed and getattr(error, 'errno', None) != errno.EOVERFLOW:
             self.pad_failed = self.pad.device.id
         self._close_pad()
+        self.pad_reason = ''
         self.pad_retry = time.monotonic() + .5
         self.pad_state = 'device-error'
         self._status_changed()
@@ -134,6 +163,7 @@ class Controller:
         if not candidates:
             self.state = 'no-mouse'
             return
+        self.mouse_reason = ''
         for mouse in candidates:
             try:
                 self.capture = MouseCapture(mouse, self._open_menu, self._mouse_error)
@@ -143,6 +173,8 @@ class Controller:
                 self.activation = GLib.timeout_add(200, self._activate)
                 return
             except (OSError, ValueError, UInputError) as error:
+                if isinstance(error, PermissionError):
+                    self.mouse_reason = 'access-denied'
                 if self.debug:
                     LOG.debug('Unable to prepare mouse: %s', error)
         self.state = 'device-error'
@@ -195,6 +227,7 @@ class Controller:
 
     def release(self):
         self.selection = None
+        self.pad_requested = (False, False)
         self._close_mouse()
         self._close_pad()
         self.pad_retry = 0
