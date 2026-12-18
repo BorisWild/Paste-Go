@@ -1,19 +1,26 @@
         // Test archive only. Drive the real menu and virtual keyboard on a private display.
+        let lastState = null;
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
             if (!this._indicator)
                 return GLib.SOURCE_REMOVE;
             const path = GLib.build_filenamev([GLib.get_home_dir(), 'action']);
             if (!GLib.file_test(path, GLib.FileTest.EXISTS))
                 return GLib.SOURCE_CONTINUE;
+            const focused = global.display.get_focus_window();
+            const title = 'PasteGo isolated input test';
+            const target = global.get_window_actors().map(actor => actor.meta_window)
+                .find(window => window && window.get_title() === title);
+            const state = `mapped=${!!target}, shellFocus=${!!target && target === focused}, ` +
+                `overview=${Main.overview.visible}, modals=${Main.modalCount}, mode=${Main.actionMode}`;
+            if (state !== lastState) {
+                GLib.file_set_contents(GLib.build_filenamev([GLib.get_home_dir(), 'shell-state']), state);
+                lastState = state;
+            }
             if (Main.overview.visible) {
                 Main.overview.hide();
                 return GLib.SOURCE_CONTINUE;
             }
-            const focused = global.display.get_focus_window();
-            const title = 'PasteGo isolated input test';
-            if (!focused || focused.get_title() !== title) {
-                const target = global.get_window_actors().map(actor => actor.meta_window)
-                    .find(window => window && window.get_title() === title);
+            if (!target || target !== focused) {
                 if (target)
                     Main.activateWindow(target, global.get_current_time());
                 return GLib.SOURCE_CONTINUE;

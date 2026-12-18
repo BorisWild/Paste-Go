@@ -30,13 +30,15 @@ unzip -q "$work/pastego-gnome-$target.zip" -d "$XDG_DATA_HOME/gnome-shell/extens
 sed -i "/this._menu = new PasteMenu/r $project/tests/desktop_hook.js" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/extension.js"
 cd "$work"
 runner=()
-case ${2:-wayland} in
-    x11) runner=(xvfb-run -a -s '-screen 0 1280x800x24') ;;
+test_session=${2:-wayland}
+case $test_session in
+    x11|nested) runner=(xvfb-run -a -s '-screen 0 1280x800x24') ;;
     wayland) ;;
     *) exit 2 ;;
 esac
 "${runner[@]}" dbus-run-session -- bash -eu -c '
     uuid=$1
+    test_session=$3
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
@@ -44,7 +46,13 @@ esac
     gsettings set org.gnome.desktop.interface enable-animations false
     gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
     gsettings set org.gnome.shell disable-user-extensions false
-    if [[ -n ${DISPLAY:-} ]]; then
+    # A first-login dialog can take the keyboard grab from the GTK window.
+    if gsettings list-keys org.gnome.shell | grep -qx welcome-dialog-last-shown-version; then
+        gsettings set org.gnome.shell welcome-dialog-last-shown-version "$(gnome-shell --version | cut -d " " -f3)"
+    fi
+    if [[ $test_session == nested ]]; then
+        gnome-shell --wayland --nested >shell.log 2>&1 &
+    elif [[ $test_session == x11 ]]; then
         gnome-shell --x11 >shell.log 2>&1 &
     else
         gnome-shell --wayland --headless --virtual-monitor 1280x800 >shell.log 2>&1 &
@@ -72,7 +80,8 @@ esac
     wait_status disabled-gnome
     gsettings set org.gnome.desktop.peripherals.touchpad send-events enabled
     wait_status "Test Pad"
-    if [[ -z ${DISPLAY:-} ]]; then
+    if [[ $test_session != x11 ]]; then
+        unset DISPLAY
         export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
     else
         export GDK_BACKEND=x11
@@ -80,4 +89,4 @@ esac
     /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
     kill "$service"
     wait_status unavailable
-' _ "$uuid" "$project"
+' _ "$uuid" "$project" "$test_session"

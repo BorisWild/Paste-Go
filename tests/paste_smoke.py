@@ -12,6 +12,10 @@ if os.environ['DBUS_SYSTEM_BUS_ADDRESS'] != os.environ['DBUS_SESSION_BUS_ADDRESS
     raise SystemExit('Requires the isolated test bus')
 
 window = Gtk.Window(title='PasteGo isolated input test')
+backend = type(window.get_display()).__name__
+print(f"GTK display: {backend}", flush=True)
+if os.environ['GDK_BACKEND'] not in backend.lower():
+    raise SystemExit(f"Unexpected GTK display: {backend}")
 view = Gtk.TextView()
 window.add(view)
 window.fullscreen()
@@ -80,8 +84,12 @@ def key_press(_widget, event):
 
 
 def timeout():
+    state = Path('shell-state')
+    action = Path('action')
+    pending = action.read_text() if action.exists() else 'consumed'
+    shell = state.read_text() if state.exists() else 'no Shell response'
     print(f"Paste check: timeout on {cases[0][0]}, keys={pressed}, "
-          f"focused={window.is_active()}, action pending={Path('action').exists()}", flush=True)
+          f"focused={window.is_active()}, pending={pending}, {shell}", flush=True)
     Gtk.main_quit()
     return False
 

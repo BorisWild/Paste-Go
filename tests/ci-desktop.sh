@@ -5,7 +5,13 @@ case $session in x11|wayland) ;; *) exit 2 ;; esac
 logs=${RUNNER_TEMP:?}/pastego-logs
 mkdir -p "$logs"
 export PASTEGO_SHELL_LOG="$logs/$session-shell.log"
-if bash tests/test_desktop.sh 46 "$session" 2>&1 | tee "$logs/$session.log"; then
+# Give Mutter a virtual host display and input devices on the CI runner.
+# GTK still connects exclusively to the nested Wayland compositor.
+mode=$session
+if [[ $session == wayland ]]; then
+    mode=nested
+fi
+if bash tests/test_desktop.sh 46 "$mode" 2>&1 | tee "$logs/$session.log"; then
     exit 0
 else
     status=$?
