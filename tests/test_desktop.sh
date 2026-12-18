@@ -40,6 +40,7 @@ esac
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
+    gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/schemas" set io.github.BorisWild.PasteGo debug-logging true
     gsettings set org.gnome.desktop.interface enable-animations false
     gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
     gsettings set org.gnome.shell disable-user-extensions false

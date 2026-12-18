@@ -28,9 +28,16 @@ pressed = []
 passed = False
 
 
+def prepare_clipboard():
+    # Wayland needs keyboard focus before the client can own the clipboard.
+    if not window.is_active():
+        return True
+    clipboard.set_text('PasteGo sample', -1)
+    return start()
+
+
 def start():
     view.get_buffer().set_text('')
-    clipboard.set_text('PasteGo sample', -1)
     Path('action').write_text(cases[0][0])
     return False
 
@@ -80,7 +87,8 @@ def timeout():
 
 
 view.connect('key-press-event', key_press)
-GLib.timeout_add(1600, start)
+Path('action').write_text('focus')
+GLib.timeout_add(100, prepare_clipboard)
 GLib.timeout_add_seconds(30, timeout)
 Gtk.main()
 sys.exit(0 if passed else 1)
