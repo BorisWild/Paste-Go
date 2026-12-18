@@ -7,6 +7,14 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, listDevices} from './ipc.js';
 import {createTranslator, INTERFACE_LANGUAGES} from './localization.js';
 
+const PAD_STATUS = {
+    active: 'active',
+    passive: 'two-finger hold only',
+    starting: 'connecting…',
+    'no-touchpad': 'waiting for a touchpad',
+    'device-error': 'touchpad unavailable',
+};
+
 const STATUS = {
     active: 'capturing',
     disabled: 'disabled',
@@ -29,12 +37,14 @@ export default class PasteGoPreferences extends ExtensionPreferences {
         };
         const page = new Adw.PreferencesPage({title: 'PasteGo', icon_name: 'edit-paste-symbolic'});
         const language = new Adw.PreferencesGroup();
+        const pad = localize(new Adw.PreferencesGroup(), 'Touchpad');
         const mouse = localize(new Adw.PreferencesGroup(), 'Mouse');
         const paste = localize(new Adw.PreferencesGroup(), 'After Paste');
         const service = localize(new Adw.PreferencesGroup(), 'Input Service');
         window.add(page);
         page.add(language);
         page.add(mouse);
+        page.add(pad);
         page.add(paste);
         page.add(service);
 
@@ -48,15 +58,20 @@ export default class PasteGoPreferences extends ExtensionPreferences {
                 settings.set_string('interface-language', choice);
         });
 
-        localize(this._switch(mouse, settings, 'enabled'), 'Enable extension',
+        localize(this._switch(language, settings, 'enabled'), 'Enable extension',
             'Use the panel switch to turn on the extension for this session.');
-        localize(this._number(mouse, settings, 'long-press-duration', 150, 2000, 10), 'Long press duration', 'Milliseconds');
+        localize(this._number(language, settings, 'long-press-duration', 150, 2000, 10), 'Long press duration', 'Milliseconds');
         localize(this._number(mouse, settings, 'movement-tolerance', 1, 100, 1), 'Mouse movement tolerance', 'Determines how far the mouse can move during a right-click hold.');
         localize(this._mouseChooser(window, mouse, settings, translate), 'Physical mouse');
+        localize(this._switch(pad, settings, 'touchpad-corner'), 'Hold the bottom-right corner');
+        localize(this._switch(pad, settings, 'touchpad-two-fingers'), 'Hold two fingers still',
+            'Uses the long press duration with a minimum of 300 ms.');
+        const padRow = localize(new Adw.ActionRow({use_markup: false}), 'Touchpad status');
+        pad.add(padRow);
         localize(this._number(paste, settings, 'paste-to-enter-delay', 0, 3000, 10), 'Delay after paste', 'Milliseconds');
         const statusRow = localize(new Adw.ActionRow({use_markup: false}), 'Input device');
         service.add(statusRow);
-        this._bindInputStatus(window, statusRow, settings, translate);
+        this._bindInputStatus(window, statusRow, padRow, settings, translate);
         localize(this._switch(service, settings, 'autostart'), 'Autostart',
             'Enable extension automatically at GNOME login.');
         localize(this._switch(service, settings, 'debug-logging'), 'Debug logging',
@@ -79,12 +94,15 @@ export default class PasteGoPreferences extends ExtensionPreferences {
         syncLanguage();
     }
 
-    _bindInputStatus(window, row, settings, translate) {
+    _bindInputStatus(window, row, padRow, settings, translate) {
         const cancellable = new Gio.Cancellable();
         let proxy = null;
         const proxySignals = [];
         const sync = () => {
             const [state, mouse] = proxy?.get_cached_property('Status')?.deepUnpack() ?? ['unavailable', ''];
+            const [padState, name] = proxy?.get_cached_property('Touchpad')?.deepUnpack() ?? ['unavailable', ''];
+            const padLabel = translate(PAD_STATUS[padState] ?? STATUS[padState] ?? STATUS.unavailable);
+            padRow.subtitle = name ? `${padLabel} (${name})` : padLabel;
             const label = translate(STATUS[state] ?? STATUS.unavailable);
             row.subtitle = state === 'active' && mouse ? `${label} (${mouse})` : label;
         };

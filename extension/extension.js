@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GUdev from 'gi://GUdev?version=1.0';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -15,8 +16,10 @@ import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, InputService} from './ipc.js'
 import {Keyboard} from './keyboard.js';
 import {createTranslator} from './localization.js';
 import {PasteMenu} from './menu.js';
+import {touchpadEnabled} from './touchpad.js';
 
 const INPUT_STATUS_XML = `<node><interface name="${INPUT_STATUS_INTERFACE}">
+  <property name="Touchpad" type="(ss)" access="read"/>
   <property name="Status" type="(ss)" access="read"/>
 </interface></node>`;
 
@@ -27,8 +30,12 @@ export default class PasteGo extends Extension {
         this._armed = this._settings.get_boolean('autostart');
         this._state = 'disabled';
         this._mouse = '';
+        this._padState = 'disabled';
+        this._padName = '';
+        this._touchpad = new Gio.Settings({schema_id: 'org.gnome.desktop.peripherals.touchpad'});
         const extension = this;
         this._inputStatus = Gio.DBusExportedObject.wrapJSObject(INPUT_STATUS_XML, {
+            get Touchpad() { return [extension._padState, extension._padName]; },
             get Status() { return [extension._state, extension._mouse]; },
         });
         this._inputStatus.export(Gio.DBus.session, INPUT_STATUS_PATH);
@@ -62,7 +69,15 @@ export default class PasteGo extends Extension {
         this._settingsItem = this._indicator.menu.addAction(this._translate('Settings'), () => this.openPreferences());
         this._helpItem = this._indicator.menu.addAction(this._translate('Help'), () => this._openHelp());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
-        this._ipc = new InputService((state, mouse) => this._showStatus(state, mouse), () => this._gesture());
+        this._ipc = new InputService((...status) => this._showStatus(...status), () => this._gesture());
+        this._devices = GUdev.Client.new(['input']);
+        this._devices.connectObject('uevent', (_client, action, device) => {
+            if (['add', 'remove', 'change'].includes(action) &&
+                device.get_name().startsWith('event') &&
+                this._touchpad.get_string('send-events') === 'disabled-on-external-mouse')
+                this._syncCapture();
+        }, this._indicator);
+        this._touchpad.connectObject('changed', () => this._syncCapture(), this._indicator);
         this._settings.connectObject('changed', (_settings, key) => {
             if (key === 'interface-language')
                 this._updateLanguage();
@@ -71,7 +86,7 @@ export default class PasteGo extends Extension {
             else if (key === 'autostart' && this._settings.get_boolean('autostart'))
                 this._armed = true;
             if (['enabled', 'autostart', 'mouse-device', 'long-press-duration',
-                'movement-tolerance', 'debug-logging'].includes(key))
+                'movement-tolerance', 'debug-logging', 'touchpad-corner', 'touchpad-two-fingers'].includes(key))
                 this._syncCapture();
         }, this._indicator);
         Main.sessionMode.connectObject('updated', () => this._syncCapture(), this._indicator);
@@ -106,15 +121,31 @@ export default class PasteGo extends Extension {
             this._ipc.setCapture(null);
             return;
         }
+        const padEnabled = touchpadEnabled(this._touchpad.get_string('send-events'), this._devices);
         this._ipc.setCapture([
             this._settings.get_uint('long-press-duration'),
             this._settings.get_uint('movement-tolerance'),
             this._settings.get_string('mouse-device'),
             this._settings.get_boolean('debug-logging'),
+            padEnabled && this._settings.get_boolean('touchpad-corner'),
+            padEnabled && this._settings.get_boolean('touchpad-two-fingers'),
+            ['default', 'areas'].includes(this._touchpad.get_string('click-method')),
         ]);
     }
 
-    _showStatus(state, mouse) {
+    _showStatus(state, mouse, padState = 'unavailable', padName = '') {
+        if (state === 'disabled')
+            padState = 'disabled';
+        if (padState !== this._padState || padName !== this._padName) {
+            this._padState = padState;
+            this._padName = padName;
+            this._inputStatus.emit_property_changed('Touchpad', new GLib.Variant('(ss)', [padState, padName]));
+        }
+        if (padState === 'active' || padState === 'passive') {
+            if (state !== 'active')
+                mouse = padName;
+            state = 'active';
+        }
         const changed = this._state !== state || this._mouse !== mouse;
         this._state = state;
         this._mouse = mouse;
@@ -196,7 +227,8 @@ export default class PasteGo extends Extension {
         this._indicator.destroy();
         this._menu.destroy();
         this._keyboard.destroy();
-        this._ipc = this._indicator = this._menu = this._keyboard = this._settings = null;
+        this._ipc = this._indicator = this._menu = this._keyboard = this._touchpad = this._settings = null;
+        this._devices = null;
         this._translate = this._settingsItem = this._helpItem = this._disabledDot = null;
     }
 }

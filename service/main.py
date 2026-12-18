@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """PasteGo Input Service. The GLib loop owns all grabs, timers and D-Bus calls."""
 
+import errno
 import logging
 import os
 import signal
@@ -13,6 +14,7 @@ from gi.repository import Gio, GLib
 from devices import Devices
 from ipc import InputBus
 from mouse import MouseCapture
+from touchpad import Touchpad
 
 LOG = logging.getLogger('pastego')
 
@@ -25,6 +27,10 @@ class Controller:
         self.selection = None
         self.state = 'disabled'
         self.retry_after = 0
+        self.pad = None
+        self.pad_state = 'disabled'
+        self.pad_retry = 0
+        self.pad_failed = None
         self.debug = False
         self.uevent = devices.client.connect('uevent', self._hotplug)
 
@@ -32,21 +38,92 @@ class Controller:
         self.debug = debug
         desired = (device_id, duration, tolerance)
         if not self.selection or device_id != self.selection[0]:
-            self.release()
+            self._close_mouse()
+            self.retry_after = 0
         self.selection = desired
         self._reconcile()
         if self.capture:
             self.capture.duration = duration / 1000
             self.capture.tolerance = tolerance
-        name = self.capture.mouse.name if self.capture else ''
-        return self.state, name
+        return self._mouse_status()
+
+    def _mouse_status(self):
+        return self.state, self.capture.mouse.name if self.capture else ''
+
+    def _touchpad_status(self):
+        return (self.pad.state, self.pad.device.name) if self.pad else (self.pad_state, '')
+
+    def _status_changed(self):
+        if self.bus:
+            self.bus.status_changed(self._mouse_status() + self._touchpad_status())
+
+    def touchpad(self, corner, two, areas, duration):
+        options = (corner, two, areas, duration)
+        if self.pad and self.pad.options != options:
+            self._close_pad()
+        if not (corner or two):
+            self.pad_failed = None
+            self.pad_retry = 0
+            self.pad_state = 'disabled'
+            return self._touchpad_status()
+        if self.pad:
+            return self._touchpad_status()
+        if time.monotonic() < self.pad_retry:
+            return self._touchpad_status()
+        candidates = self.devices.touchpads()
+        for device in candidates:
+            try:
+                # After a relay failure keep the original device in charge.
+                passive = self.pad_failed == device.id and corner
+                if passive and not two:
+                    continue
+                self.pad = Touchpad(device, self.devices.client,
+                                    (False, two, areas, duration) if passive else options,
+                                    self._open_menu, self._pad_error, self._status_changed)
+                if passive:
+                    self.pad.options = options
+                    self.pad.state = 'passive'
+                return self._touchpad_status()
+            except Exception as error:
+                if self.debug:
+                    LOG.debug('Touchpad unavailable: %s', error)
+        if candidates:
+            self.pad_retry = time.monotonic() + 2
+        self.pad_state = 'device-error' if candidates else 'no-touchpad'
+        return self._touchpad_status()
+
+    def _pad_error(self, error):
+        if self.debug:
+            LOG.debug('Touchpad interrupted: %s', error)
+        if self.pad.grabbed and getattr(error, 'errno', None) != errno.EOVERFLOW:
+            self.pad_failed = self.pad.device.id
+        self._close_pad()
+        self.pad_retry = time.monotonic() + .5
+        self.pad_state = 'device-error'
+        self._status_changed()
+
+    def _close_pad(self):
+        if self.pad:
+            pad, self.pad = self.pad, None
+            try:
+                pad.close()
+            except OSError as error:
+                LOG.warning('Error closing touchpad: %s', error)
 
     def _hotplug(self, _client, action, device):
+        if action == 'remove':
+            if self.pad and device.get_sysfs_path() == self.pad.device.sysfs_path:
+                self._close_pad()
+                self.pad_state = 'no-touchpad'
+                self._status_changed()
+            if device.get_sysfs_path() == self.pad_failed:
+                self.pad_failed = None
         if (action == 'remove' and self.capture and
                 device.get_sysfs_path() == self.capture.mouse.sysfs_path):
             self._close_mouse()
             self.state = 'no-mouse'
             self.retry_after = 0
+            self._status_changed()
         # The next renewal discovers newly connected mice, after udev has settled.
 
     def _reconcile(self):
@@ -83,6 +160,8 @@ class Controller:
                 LOG.debug('Mouse captured')
         except Exception as error:
             self._mouse_error(error)
+        else:
+            self._status_changed()
         return GLib.SOURCE_REMOVE
 
     def _open_menu(self):
@@ -90,7 +169,7 @@ class Controller:
         if self.bus.owner is None or time.monotonic() >= self.bus.deadline:
             return False
         if self.debug:
-            LOG.debug('Long right press')
+            LOG.debug('Long press')
         return self.bus.open_menu()
 
     def _mouse_error(self, error):
@@ -99,6 +178,7 @@ class Controller:
         self._close_mouse()
         self.state = 'device-error'
         self.retry_after = time.monotonic() + 1
+        self._status_changed()
 
     def _close_mouse(self):
         if self.activation:
@@ -116,7 +196,11 @@ class Controller:
     def release(self):
         self.selection = None
         self._close_mouse()
+        self._close_pad()
+        self.pad_retry = 0
+        self.pad_failed = None
         self.state = 'disabled'
+        self.pad_state = 'disabled'
         self.retry_after = 0
 
 

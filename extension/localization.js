@@ -4,6 +4,17 @@ export const INTERFACE_LANGUAGES = [
 ];
 
 const RUSSIAN = {
+    'Touchpad': 'Тачпад',
+    'Hold the bottom-right corner': 'Удержание правого нижнего угла',
+    'Hold two fingers still': 'Удержание двух пальцев',
+    'Uses the long press duration with a minimum of 300 ms.':
+        'Используется общая длительность удержания, минимум 300 мс.',
+    'Touchpad status': 'Состояние тачпада',
+    'active': 'работает',
+    'two-finger hold only': 'только удержание двух пальцев',
+    'connecting…': 'подключение…',
+    'waiting for a touchpad': 'ожидание тачпада',
+    'touchpad unavailable': 'тачпад недоступен',
     'Interface language': 'Язык интерфейса',
     'Mouse': 'Мышь',
     'After Paste': 'После вставки',
@@ -50,7 +61,7 @@ const RUSSIAN = {
         'Для изображения выберите «Вставить» или «Вставить в чат».',
 
     'Copy. Paste. Go!': 'Copy. Paste. Go!',
-    'Hold the right mouse button to open the paste menu.': 'Удерживайте правую кнопку мыши, чтобы открыть меню вставки.',
+    'Hold the right mouse button, press and hold the bottom-right corner of the touchpad, or rest two fingers on it without pressing.': 'Удерживайте правую кнопку мыши, нажмите и удерживайте правый нижний угол тачпада или задержите на нём два пальца без нажатия.',
     'Ctrl+V, then Enter': 'Ctrl+V → Enter',
     'Ctrl+V, then Ctrl+Enter': 'Ctrl+V → Ctrl+Enter',
     'Ctrl+Shift+V, then Enter': 'Ctrl+Shift+V → Enter',

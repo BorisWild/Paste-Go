@@ -28,7 +28,10 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.controller = Controller(Mock())
         self.controller.capture = self.capture = Mock()
         self.bus = InputBus.__new__(InputBus)
+        self.bus.sleeping = False
         self.bus.controller = self.controller
+        self.bus.connection = Mock(is_closed=lambda: False)
+        self.bus.reported_status = None
         self.bus.owner, self.bus.token, self.bus.session = ':1.30', 'token', '/session'
         self.bus.session_properties = SESSION.copy()
         self.bus.blocked_session = None
@@ -38,6 +41,9 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.capture.close.assert_called_once()
         self.assertIsNone(self.controller.capture)
         self.assertIsNone(self.bus.owner)
+        self.assertEqual(self.bus.connection.emit_signal.call_args.args[3], 'StatusChanged')
+        self.assertEqual(self.bus.connection.emit_signal.call_args.args[4].unpack(),
+                         ('token', 'disabled', '', 'disabled', ''))
 
     def test_lease_expiry_releases_grab(self):
         self.bus.deadline = 0

@@ -23,7 +23,7 @@ export function createHelpDialog(translate, version) {
     const dialog = new ModalDialog({styleClass: 'pastego-help', shouldFadeOut: false});
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
         title: translate('Copy. Paste. Go!'),
-        description: translate('Hold the right mouse button to open the paste menu.'),
+        description: translate('Hold the right mouse button, press and hold the bottom-right corner of the touchpad, or rest two fingers on it without pressing.'),
     }));
 
     const body = new St.BoxLayout({style_class: 'pastego-help-body', vertical: true});

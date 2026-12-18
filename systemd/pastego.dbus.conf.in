@@ -12,6 +12,8 @@
     <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
       send_interface="io.github.BorisWild.PasteGo" send_member="Renew"/>
     <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="io.github.BorisWild.PasteGo" send_member="RenewV2"/>
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
       send_interface="io.github.BorisWild.PasteGo" send_member="Release"/>
     <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
       send_interface="io.github.BorisWild.PasteGo" send_member="ListDevices"/>
