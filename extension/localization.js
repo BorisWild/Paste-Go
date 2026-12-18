@@ -4,6 +4,9 @@ export const INTERFACE_LANGUAGES = [
 ];
 
 const RUSSIAN = {
+    'Device access denied': 'Нет доступа к устройству',
+    'Unsupported touchpad or missing multitouch': 'Тачпад не поддерживается или нет мультитача',
+    'Disabled by GNOME': 'Отключено в GNOME',
     'Touchpad': 'Тачпад',
     'Hold the bottom-right corner': 'Удержание правого нижнего угла',
     'Hold two fingers still': 'Удержание двух пальцев',
@@ -78,7 +81,7 @@ const RUSSIAN = {
 
 export function createTranslator(settings) {
     return (message, value) => {
-        const text = settings.get_string('interface-language') === 'ru' ? RUSSIAN[message] ?? message : message;
+        const text = settings.get_string('interface-language') === 'ru' ? RUSSIAN[message] || message : message;
         return value === undefined ? text : text.replace('%s', () => String(value));
     };
 }

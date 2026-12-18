@@ -17,7 +17,7 @@ EVIOCSCLOCKID = 0x400445A0
 
 
 class VirtualMouse(UInput):
-    def _find_device(self, _fd):
+    def _find_device(self, _fd=None):
         # python-evdev otherwise opens the synthetic event node, or scans
         # other input nodes as a fallback. Only uinput write access is needed.
         return None

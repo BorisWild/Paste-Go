@@ -10,6 +10,8 @@ try:
     from gi.repository import GLib, Gio
     from touchpad import Gesture, Touchpad, X, Y, capabilities
     from main import Controller
+    from mouse import VirtualMouse
+    from touchpad import VirtualPad
     from ipc import InputBus, XML
 except ImportError as error:
     raise unittest.SkipTest(str(error)) from error
@@ -19,6 +21,18 @@ AXES = {X: AbsInfo(0, 0, 1250, 0, 0, 10), Y: AbsInfo(0, 0, 730, 0, 0, 10)}
 ONE = {1: (1000, 690)}
 TWO = {1: (300, 400), 2: (700, 400)}
 DOWN, UP = [(e.BTN_LEFT, 1)], [(e.BTN_LEFT, 0)]
+
+
+class EvdevCompatibility(unittest.TestCase):
+    def test_virtual_devices_with_and_without_fd_argument(self):
+        for args in ((), (42,)):
+            relay = SimpleNamespace(fd=42)
+            self.assertIsNone(VirtualMouse._find_device(relay, *args))
+            with patch('touchpad.fcntl.ioctl') as ioctl:
+                ioctl.side_effect = lambda fd, op, buf: buf.__setitem__(slice(0, 6), b'input9')
+                self.assertIsNone(VirtualPad._find_device(relay, *args))
+                self.assertEqual(ioctl.call_args.args[0], 42)
+                self.assertEqual(relay.sysname, 'input9')
 
 
 class Gestures(unittest.TestCase):
@@ -57,7 +71,7 @@ class Gestures(unittest.TestCase):
     def test_two_finger_minimum_jitter_and_rearm(self):
         self.g.duration = .15
         self.g.update(0, TWO, [])
-        self.g.update(.2, TWO | {1: (304, 402)}, [])
+        self.g.update(.2, {**TWO, 1: (304, 402)}, [])
         self.open.assert_not_called()
         self.g.expire(.31)
         self.g.update(.5, ONE, [])
@@ -73,7 +87,7 @@ class Gestures(unittest.TestCase):
         for points, buttons in [({}, []), ({1: (300, 430), 2: (700, 430)}, []),
                                 ({1: (250, 400), 2: (750, 400)}, []),
                                 ({3: (300, 400), 2: (700, 400)}, []),
-                                (TWO | {3: (800, 200)}, []), (TWO, DOWN)]:
+                                ({**TWO, 3: (800, 200)}, []), (TWO, DOWN)]:
             with self.subTest(points=points):
                 self.g.update(0, TWO, [])
                 self.g.update(.1, points, buttons)
@@ -306,6 +320,20 @@ class Relay(unittest.TestCase):
             self.assertEqual(state, 'passive')
             self.assertEqual(create.call_args.args[2], (False, True, True, 300))
         mouse.close.assert_not_called()
+
+    def test_partial_capabilities_do_not_claim_corner(self):
+        controller = Controller(Mock())
+        pad = controller.pad = self.pad()
+        pad.virtual.sysname = 'input99'
+        self.client.query_by_subsystem.return_value = []
+        self.assertEqual(controller.capabilities()['corner'], 'starting')
+        with patch('touchpad.GLib.timeout_add', return_value=0):
+            for _ in range(4):
+                pad._activate()
+        info = controller.capabilities()
+        self.assertEqual(info['touchpad'], 'passive')
+        self.assertEqual(info['corner'], 'unavailable')
+        self.assertEqual(info['two-fingers'], 'active')
 
     def test_idle_deadline_on_glib_loop(self):
         import time

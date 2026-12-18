@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -10,7 +11,10 @@ export class PasteMenu {
         this._translate = translate;
         this._items = new Map();
         this._anchor = new St.Widget({width: 1, height: 1, reactive: false});
-        Main.layoutManager.addTopChrome(this._anchor, {affectsInputRegion: false});
+        // Shell 50 dropped the X11 input-region option.
+        const params = typeof Meta.is_wayland_compositor === 'function'
+            ? {affectsInputRegion: false} : {};
+        Main.layoutManager.addTopChrome(this._anchor, params);
         this._menu = new PopupMenu.PopupMenu(this._anchor, 0.12, St.Side.TOP);
         this._menu.actor.add_style_class_name('pastego-menu');
         this._menu.actor.hide();
@@ -56,8 +60,16 @@ export class PasteMenu {
     open(x, y) {
         this._anchor.set_position(x, y);
         this._menu.open(PopupAnimation.NONE);
-        // Shell 46's PopupMenuManager opens the menu even when the input grab fails.
-        if (this._manager._grab?.get_seat_state() === Clutter.GrabState.ALL)
+        const grab = this._manager._grab;
+        // Mutter 50 removed get_seat_state along with the X11 backend.
+        let grabbed = false;
+        if (grab && grab.get_seat_state)
+            grabbed = grab.get_seat_state() === Clutter.GrabState.ALL;
+        else if (grab && grab.is_revoked)
+            grabbed = !grab.is_revoked() && this._manager.activeMenu === this._menu;
+        else if (this._manager._grabHelper)
+            grabbed = this._manager.activeMenu === this._menu;
+        if (grabbed)
             return true;
         this.close();
         return false;

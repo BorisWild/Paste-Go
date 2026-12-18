@@ -18,6 +18,8 @@
     <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
       send_interface="io.github.BorisWild.PasteGo" send_member="ListDevices"/>
     <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
+      send_interface="io.github.BorisWild.PasteGo" send_member="GetCapabilities"/>
+    <allow send_destination="io.github.BorisWild.PasteGo" send_path="/io/github/BorisWild/PasteGo"
       send_interface="org.freedesktop.DBus.Introspectable" send_member="Introspect"/>
   </policy>
 </busconfig>

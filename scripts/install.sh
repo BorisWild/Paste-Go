@@ -8,29 +8,22 @@ if (( EUID == 0 )); then
     echo 'Run this script as your GNOME desktop user. The script calls sudo for system files.' >&2
     exit 1
 fi
-. /etc/os-release
-if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 24.04 ]]; then
-    echo 'PasteGo V1 requires Ubuntu 24.04 LTS.' >&2
-    exit 1
-fi
-if ! gnome-shell --version 2>/dev/null | grep -Eq '^GNOME Shell 46([.[:space:]]|$)'; then
-    echo 'PasteGo V1 requires GNOME Shell 46.' >&2
-    exit 1
-fi
-session=$(loginctl show-user "$EUID" --property=Display --value)
-session_type=$(loginctl show-session "$session" --property=Type --value)
-seat=$(loginctl show-session "$session" --property=Seat --value)
-if [[ $seat != seat0 || ( $session_type != wayland && $session_type != x11 ) ]]; then
-    echo 'Run installation from a local GNOME Wayland or X11 session on seat0.' >&2
-    exit 1
-fi
-printf 'Installing PasteGo for GNOME Shell 46 (%s).\n' "$session_type"
+source "$project/scripts/lib/extension.sh"
+prepare_extension
+printf 'Installing PasteGo for GNOME Shell %s.\n' "$shell_version"
 
-sudo bash -s -- "$project" "$EUID" <<'SYSTEM'
+sudo bash -s -- "$project" "$EUID" "$shell_version" <<'SYSTEM'
 set -euo pipefail
 project=$1
 uid=$2
-apt-get install -y --no-install-recommends acl kmod python3-evdev python3-gi gir1.2-gudev-1.0 libglib2.0-bin zip
+packages=(acl kmod gjs python3-evdev python3-gi gir1.2-gudev-1.0 libglib2.0-bin)
+if [[ $3 == 3.36 ]]; then
+    packages+=(gir1.2-gtk-3.0)
+else
+    packages+=(gir1.2-gtk-4.0 gir1.2-adw-1)
+fi
+apt-get -s install --no-install-recommends "${packages[@]}" >/dev/null
+apt-get install -y --no-install-recommends "${packages[@]}"
 if [[ ! -f /etc/sysusers.d/pastego.conf ]] &&
     { getent passwd pastego >/dev/null || getent group pastego >/dev/null; }; then
     echo 'The user or group pastego already exists outside this installation.' >&2
@@ -61,18 +54,19 @@ systemctl daemon-reload
 systemctl enable --now pastego.service
 SYSTEM
 
-source "$project/scripts/lib/extension.sh"
-install_extension "$project" "$uuid"
-# Shell 46 discovers a newly copied local extension on the next login.
+systemctl is-active --quiet pastego.service
+install_extension
+# Shell discovers a newly copied local extension on the next login.
 /usr/bin/python3 - "$uuid" <<'PY'
 import sys
 from gi.repository import Gio
 settings = Gio.Settings.new('org.gnome.shell')
 uuid = sys.argv[1]
 enabled = settings.get_strv('enabled-extensions')
-disabled = settings.get_strv('disabled-extensions')
 settings.set_strv('enabled-extensions', enabled if uuid in enabled else [*enabled, uuid])
-settings.set_strv('disabled-extensions', [item for item in disabled if item != uuid])
+if 'disabled-extensions' in settings.props.settings_schema.list_keys():
+    disabled = settings.get_strv('disabled-extensions')
+    settings.set_strv('disabled-extensions', [item for item in disabled if item != uuid])
 Gio.Settings.sync()
 PY
 printf 'PasteGo files installed. Sign out and sign back in to load this version of the extension.\n'

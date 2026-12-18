@@ -37,6 +37,27 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.bus.blocked_session = None
         self.bus.deadline = time.monotonic() + 3
 
+    def test_capability_query_preserves_lease(self):
+        self.capture.mouse.name = 'Mouse'
+        self.controller.state = 'active'
+        invocation = Mock()
+        self.bus._method(None, ':1.42', None, None, 'GetCapabilities', None, invocation)
+        reply, = invocation.return_value.call_args.args[0].unpack()
+        self.assertEqual(reply['mouse-name'], 'Mouse')
+        self.assertEqual(reply['touchpad'], 'disabled')
+        self.assertEqual(self.bus.owner, ':1.30')
+        self.capture.close.assert_not_called()
+        self.controller.devices.touchpads.assert_not_called()
+
+    def test_pad_errors_leave_mouse_alone(self):
+        self.controller.devices.touchpads.return_value = [Mock()]
+        for error, reason in [(ValueError(), 'unsupported'), (PermissionError(), 'access-denied')]:
+            self.controller.pad_retry = 0
+            with patch('main.Touchpad', side_effect=error):
+                self.controller.touchpad(True, True, True, 300)
+            self.assertEqual(self.controller.capabilities()['touchpad-reason'], reason)
+        self.capture.close.assert_not_called()
+
     def assert_released(self):
         self.capture.close.assert_called_once()
         self.assertIsNone(self.controller.capture)
@@ -85,7 +106,7 @@ class ServiceLifecycleTest(unittest.TestCase):
         for change in ({'Remote': True}, {'Type': 'tty'}, {'LockedHint': True},
                        {'Active': False}, {'Seat': ('seat1', '/seat')}):
             with self.subTest(change=change):
-                self.assertFalse(usable_session(SESSION | change))
+                self.assertFalse(usable_session({**SESSION, **change}))
 
     def test_mouse_removal_closes_grab_and_virtual_device(self):
         path = self.capture.mouse.sysfs_path

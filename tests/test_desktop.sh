@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# An isolated GNOME Shell with an empty home, private session bus and a simulated input service.
+set -euo pipefail
+project=$(cd "$(dirname "$0")/.." && pwd)
+target=$1
+uuid=pastego@boriswild.github.io
+work=$(mktemp -d)
+cleanup() {
+    # Give portal processes time to unmount their private document filesystem.
+    for attempt in {1..50}; do
+        if ! mountpoint -q "$work/run/doc"; then
+            rm -rf --one-file-system -- "$work"
+            return
+        fi
+        sleep .1
+    done
+    echo "Temporary portal still mounted at $work/run/doc" >&2
+    return 1
+}
+trap cleanup EXIT
+export GNOME_SHELL_SESSION_MODE=user LC_ALL=C HOME=$work XDG_RUNTIME_DIR=$work/run XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
+unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
+mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME/Desktop"
+/usr/bin/python3 -B "$project/scripts/build-extension.py" --gnome "$target" --output "$work"
+mkdir -p "$XDG_DATA_HOME/gnome-shell/extensions"
+unzip -q "$work/pastego-gnome-$target.zip" -d "$XDG_DATA_HOME/gnome-shell/extensions/$uuid"
+sed -i "/this._menu = new PasteMenu/r $project/tests/desktop_hook.js" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/extension.js"
+cd "$work"
+runner=()
+case ${2:-wayland} in
+    x11) runner=(xvfb-run -a -s '-screen 0 1280x800x24') ;;
+    wayland) ;;
+    *) exit 2 ;;
+esac
+"${runner[@]}" dbus-run-session -- bash -eu -c '
+    uuid=$1
+    export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+    /usr/bin/python3 -B "$2/tests/desktop_service.py" &
+    service=$!
+    gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
+    gsettings set org.gnome.shell disable-user-extensions false
+    if [[ -n ${DISPLAY:-} ]]; then
+        gnome-shell --x11 >shell.log 2>&1 &
+    else
+        gnome-shell --wayland --headless --virtual-monitor 1280x800 >shell.log 2>&1 &
+    fi
+    pid=$!
+    trap "kill $pid $service 2>/dev/null || true" EXIT
+    wait_status() {
+        for attempt in {1..15}; do
+            sleep 1
+            kill -0 "$pid" 2>/dev/null || break
+            if gdbus call --session --dest org.gnome.Shell --object-path /io/github/BorisWild/PasteGo/InputStatus \
+                --method org.freedesktop.DBus.Properties.Get io.github.BorisWild.PasteGo.InputStatus Touchpad \
+                2>/dev/null | grep -F "$1"; then
+                return 0
+            fi
+        done
+        tail -50 shell.log
+        exit 1
+    }
+    wait_status "Test Pad"
+    gnome-extensions info "$uuid" | tee info
+    grep -Eq "State: (ACTIVE|ENABLED)" info
+    gsettings set org.gnome.desktop.peripherals.touchpad send-events disabled
+    wait_status disabled-gnome
+    gsettings set org.gnome.desktop.peripherals.touchpad send-events enabled
+    wait_status "Test Pad"
+    if [[ -z ${DISPLAY:-} ]]; then
+        export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
+    else
+        export GDK_BACKEND=x11
+    fi
+    /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { tail -30 shell.log; exit 1; }
+    kill "$service"
+    wait_status unavailable
+' _ "$uuid" "$project"

@@ -40,6 +40,7 @@ XML = f'''<node><interface name="{BUS_NAME}">
     <arg type="s" direction="out" name="pad"/>
   </method>
   <method name="Release"><arg type="s" direction="in" name="token"/></method>
+  <method name="GetCapabilities"><arg type="a{{ss}}" direction="out" name="capabilities"/></method>
   <method name="ListDevices"><arg type="a(ss)" direction="out" name="devices"/></method>
   <signal name="StatusChanged">
     <arg type="s" name="token"/>
@@ -125,6 +126,8 @@ class InputBus:
                 if (sender, parameters.unpack()[0]) == (self.owner, self.token):
                     self.release()
                 reply = None
+            elif method == 'GetCapabilities':
+                reply = GLib.Variant('(a{ss})', (self.controller.capabilities(),))
             elif method == 'ListDevices':
                 mice = self.controller.devices.mice()
                 reply = GLib.Variant('(a(ss))', ([(mouse.id, mouse.name) for mouse in mice],))

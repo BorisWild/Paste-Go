@@ -1,6 +1,6 @@
 # Paste & Go
 
-Paste & Go adds a mouse-driven paste menu to Ubuntu 24.04 LTS with GNOME Shell 46. Run commands in a terminal, send chat messages, or search the web in one step.
+Paste & Go adds a paste menu for mice and touchpads to Ubuntu Desktop with GNOME Shell. Run commands in a terminal, send chat messages, or search the web in one step.
 
 Copy text or an image, hold the right mouse button, and choose an action from the menu. By default, the menu opens after 300 ms. A quick right-click works as usual in the app.
 
@@ -11,8 +11,9 @@ Copy text or an image, hold the right mouse button, and choose an action from th
 - Paste and run a terminal command in one step.
 - Paste and send a chat message.
 - Paste a search query or open a copied address in your browser.
-- Use the menu with your mouse. Adjust how long you hold the button and how long Paste & Go waits after pasting.
 - Works offline with no user data collection.
+
+
 
 ## Menu actions
 
@@ -27,6 +28,21 @@ Use **Paste** or **Chat Paste** for screenshots and other images in apps that su
 
 **Copy. Paste. Go.**
 
+## Ubuntu compatibility
+
+| Ubuntu LTS | GNOME Shell | Sessions | Preferences | Status |
+|---|---|---|---|---|
+| 20.04 | 3.36 | X11 | GTK 3 | Experimental |
+| 22.04 | 42 | X11, Wayland | GTK 4 | Experimental |
+| 24.04 | 46 | X11, Wayland | GTK 4 | Experimental |
+| 26.04 | 50 | Wayland | GTK 4 | Experimental |
+
+Run `./scripts/check-compatibility.sh` without sudo to check the local session, packages and devices. It reads device metadata without taking control of input. Missing dependencies can leave capabilities unknown until installation. Only the listed Ubuntu and Shell pairs on seat0 are enabled. Interim releases require separate validation.
+
+**Experimental** means a build is available with incomplete desktop coverage. **Tested** requires the desktop checklist in a VM. **Verified** also requires physical device tests. **Unsupported** prevents installation. See [validation results](tests/compatibility.md).
+
+After upgrading Ubuntu, rerun `./scripts/install.sh` and log in again. The UUID and GSettings keys stay the same. Uninstalling first resets preferences. If installation reports missing python3-evdev, check that Ubuntu Universe is enabled and refresh the apt index.
+
 ## Install
 
 Open a terminal in your local GNOME session and run this command from the project folder using your regular account. The script asks for `sudo` to install dependencies and the system service.
@@ -35,7 +51,7 @@ Open a terminal in your local GNOME session and run this command from the projec
 ./scripts/install.sh
 ```
 
-Log out and back in to load the extension. A clipboard icon will appear in the top bar. Open its menu to find the **Paste & Go** switch and **Settings**. A red dot on the icon means the mouse gesture is off. To check the input device status, open **Settings → Input Service**.
+Log out and back in to load the extension. A clipboard icon will appear in the top bar. Open its menu to find the **Paste & Go** switch and **Settings**. A red dot on the icon means gestures are off. To check the input device status, open **Settings → Input Service**.
 
 ### Update
 
@@ -66,7 +82,7 @@ Uninstall Paste & Go.
 ./scripts/uninstall.sh
 ```
 
-To turn off mouse capture immediately, run the following command in a terminal or a text console (TTY). The service stays stopped until you start it again or reboot.
+To turn off input capture immediately, run the following command in a terminal or a text console (TTY). The service stays stopped until you start it again or reboot.
 
 ```bash
 sudo systemctl stop pastego.service
@@ -88,21 +104,36 @@ journalctl --user -b _COMM=gnome-shell -g '\[PasteGo\]' -f
 
 ## Devices and permissions
 
-- **Input Service** runs under a dedicated system account called `pastego`. The udev rules give that account access to read supported USB and Bluetooth mice on the main local seat (`seat0`) and to write to `/dev/uinput`. The service checks each device's capabilities before taking exclusive control with `EVIOCGRAB`. Touchpads, input devices that expose keyboard keys alongside mouse buttons, and the virtual pointer created by Paste & Go are excluded. The service runs without membership in the `input` group or additional Linux capabilities.
+- **Input Service** runs under a dedicated system account called `pastego`. The udev rules give that account access to read supported USB and Bluetooth mice and touchpads on the main local seat (`seat0`) and to write to `/dev/uinput`. The service checks each device's capabilities before taking exclusive control with `EVIOCGRAB`. Input devices that expose keyboard keys alongside mouse buttons, and virtual devices created by Paste & Go are excluded. The service runs without membership in the `input` group or additional Linux capabilities.
 - **GNOME Shell extension** runs in your desktop session. It shows the menu, checks the clipboard formats and the focused window, and sends shortcuts using GNOME's virtual keyboard. The destination app reads the clipboard directly. Paste & Go leaves the clipboard intact and keeps its contents out of the logs.
-- The system D-Bus policy allows requests from the user who installed Paste & Go. The service checks that the user has an active local session through logind. The extension renews permission to capture the mouse every 900 ms. The service releases the mouse when you disable the extension, lock the screen, or log out, or when the client disconnects. If the client stops responding, the permission expires in about three seconds. If the service crashes, the operating system closes its open device connections and releases the mouse.
+- The system D-Bus policy allows requests from the user who installed Paste & Go. The service checks that the user has an active local session through logind. The extension renews permission to capture devices every 900 ms. The service releases the devices when you disable the extension, lock the screen, or log out, or when the client disconnects. If the client stops responding, the permission expires in about three seconds. If the service crashes, the operating system closes its open device connections and releases the devices.
 - With **Automatic** selected, Paste & Go captures one supported mouse. Use **Physical mouse** in Settings to select a specific device. If you unplug it, the service waits for it to reconnect. For a USB mouse without a unique device ID, the selection is tied to the USB port.
+
+## Touchpad
+
+Both gestures are on by default. Switch them independently in **Settings → Touchpad**.
+
+- **Hold the bottom-right corner** by physically pressing it. A short click goes to the application.
+- **Hold two fingers still** without pressing. The two-finger gesture uses a minimum of 300 ms. Move immediately to scroll. Lift both fingers before starting another hold.
+
+The service selects one compatible multitouch protocol B touchpad on I²C, PS/2, USB or Bluetooth. Corner holds require button areas or a dedicated right button and relay events through a virtual touchpad. If the corner or relay is unavailable, the status shows “two-finger hold only” when that gesture is enabled. Disabling the corner makes monitoring read-only. Disabling both closes the device. Run `./scripts/status.sh` to check the status.
+
+A single-touch pad exposed only as a PS/2 mouse keeps its normal system behaviour. PasteGo gestures require Type B. The GNOME setting to disable the pad when an external mouse is connected applies to both gestures. Older services provide basic status until you run the full installer.
 
 ## Tests
 
+Use `python3 scripts/build-extension.py --all-lts` to build all archives under `dist/`, or select a single target with `--gnome 42`. The ZIP contains the Shell extension only. Install the service from the project folder.
+
 ```bash
 /usr/bin/python3 -m unittest discover -s tests -v
+bash tests/test_bundles.sh
+gjs -m tests/test_touchpad_mode.js
 glib-compile-schemas --strict --dry-run extension/schemas
 systemd-analyze verify systemd/pastego.service
 udevadm verify systemd/71-pastego.rules
 ```
 
-Automated tests use simulated events and mock devices to check gestures and service behavior. The [desktop test checklist (Russian)](tests/manual-checklist.md) covers a physical mouse, application behavior, screen locking, and both X11 and Wayland.
+Automated tests use simulated events and mock devices to check gestures and service behavior. The [desktop test checklist (Russian)](tests/manual-checklist.md) covers a physical mouse, a touchpad, application behavior, screen locking, and both X11 and Wayland.
 
 ---
 

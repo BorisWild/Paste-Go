@@ -21,6 +21,10 @@ function call(connection, owner, method, parameters, cancellable, callback) {
 }
 
 export function listDevices(cancellable, callback) {
+    queryService('ListDevices', cancellable, callback);
+}
+
+export function queryService(method, cancellable, callback) {
     Gio.bus_get(Gio.BusType.SYSTEM, cancellable, (_source, result) => {
         let bus;
         try {
@@ -29,7 +33,8 @@ export function listDevices(cancellable, callback) {
             callback(null);
             return;
         }
-        call(bus, BUS_NAME, 'ListDevices', null, cancellable, reply => callback(reply?.[0] ?? null));
+        call(bus, BUS_NAME, method, null, cancellable,
+            (reply, error) => callback(reply ? reply[0] : null, error));
     });
 }
 
@@ -82,7 +87,7 @@ export class InputService {
                     return;
                 const [timestamp] = args;
                 const age = GLib.get_monotonic_time() - timestamp;
-                if (age >= 0 && age < 600_000)
+                if (age >= 0 && age < 600000)
                     this._onGesture();
             });
         this._renew();
@@ -98,14 +103,14 @@ export class InputService {
         if (this._subscription)
             this._bus.signal_unsubscribe(this._subscription);
         this._subscription = 0;
-        this._request?.cancel();
+        this._request && this._request.cancel();
         this._request = this._token = this._bus = this._owner = null;
     }
 
     _renew() {
         if (!this._owner || !this._parameters || this._request)
             return;
-        this._token ??= GLib.uuid_string_random();
+        this._token = this._token || GLib.uuid_string_random();
         const request = new Gio.Cancellable();
         this._request = request;
         const parameters = this._parameters;
@@ -125,14 +130,14 @@ export class InputService {
                 }
                 // A notification can supersede the snapshot in the renewal reply.
                 if (this._parameters === parameters && this._statusRevision === statusRevision)
-                    this._onStatus(...(reply ?? ['unavailable', '']));
+                    this._onStatus(...(reply || ['unavailable', '']));
                 if (this._parameters !== parameters)
                     this._renew();
             });
     }
 
     _release() {
-        this._request?.cancel();
+        this._request && this._request.cancel();
         this._request = null;
         if (this._token && this._owner)
             call(this._bus, this._owner, 'Release', new GLib.Variant('(s)', [this._token]), null, () => {});

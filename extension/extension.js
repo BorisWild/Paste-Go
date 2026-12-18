@@ -71,14 +71,14 @@ export default class PasteGo extends Extension {
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._ipc = new InputService((...status) => this._showStatus(...status), () => this._gesture());
         this._devices = GUdev.Client.new(['input']);
-        this._devices.connectObject('uevent', (_client, action, device) => {
+        this._connect(this._devices, 'uevent', (_client, action, device) => {
             if (['add', 'remove', 'change'].includes(action) &&
                 device.get_name().startsWith('event') &&
                 this._touchpad.get_string('send-events') === 'disabled-on-external-mouse')
                 this._syncCapture();
-        }, this._indicator);
-        this._touchpad.connectObject('changed', () => this._syncCapture(), this._indicator);
-        this._settings.connectObject('changed', (_settings, key) => {
+        });
+        this._connect(this._touchpad, 'changed', () => this._syncCapture());
+        this._connect(this._settings, 'changed', (_settings, key) => {
             if (key === 'interface-language')
                 this._updateLanguage();
             else if (key === 'enabled')
@@ -88,16 +88,21 @@ export default class PasteGo extends Extension {
             if (['enabled', 'autostart', 'mouse-device', 'long-press-duration',
                 'movement-tolerance', 'debug-logging', 'touchpad-corner', 'touchpad-two-fingers'].includes(key))
                 this._syncCapture();
-        }, this._indicator);
-        Main.sessionMode.connectObject('updated', () => this._syncCapture(), this._indicator);
-        Main.overview.connectObject('showing', () => this._cancelInteraction(), this._indicator);
-        Main.layoutManager.connectObject('monitors-changed', () => this._cancelInteraction(), this._indicator);
-        global.display.connectObject('notify::focus-window', () => {
+        });
+        this._connect(Main.sessionMode, 'updated', () => this._syncCapture());
+        this._connect(Main.overview, 'showing', () => this._cancelInteraction());
+        this._connect(Main.layoutManager, 'monitors-changed', () => this._cancelInteraction());
+        this._connect(global.display, 'notify::focus-window', () => {
             const focused = global.display.get_focus_window();
             if (this._menu.isOpen && focused && focused !== this._target)
                 this._menu.close();
-        }, this._indicator);
+        });
         this._syncCapture();
+    }
+
+    _connect(source, signal, callback) {
+        const id = source.connect(signal, callback);
+        this._indicator.connect('destroy', () => source.disconnect(id));
     }
 
     _canCapture() {
@@ -114,7 +119,7 @@ export default class PasteGo extends Extension {
         this._indicator.visible = !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
         this._disabledDot.visible = !enabled;
         if (!this._indicator.visible)
-            this._help?.close();
+            this._help && this._help.close();
         this._toggle.setToggleState(this._armed && this._settings.get_boolean('enabled'));
         if (!enabled) {
             this._cancelInteraction();
@@ -122,6 +127,9 @@ export default class PasteGo extends Extension {
             return;
         }
         const padEnabled = touchpadEnabled(this._touchpad.get_string('send-events'), this._devices);
+        this._padDisabledByGnome = !padEnabled;
+        if (['disabled', 'disabled-gnome'].includes(this._padState))
+            this._setPadStatus('disabled', '');
         this._ipc.setCapture([
             this._settings.get_uint('long-press-duration'),
             this._settings.get_uint('movement-tolerance'),
@@ -133,14 +141,20 @@ export default class PasteGo extends Extension {
         ]);
     }
 
-    _showStatus(state, mouse, padState = 'unavailable', padName = '') {
-        if (state === 'disabled')
-            padState = 'disabled';
+    _setPadStatus(padState, padName) {
+        if (this._padDisabledByGnome && this._canCapture() && padState === 'disabled')
+            padState = 'disabled-gnome';
         if (padState !== this._padState || padName !== this._padName) {
             this._padState = padState;
             this._padName = padName;
             this._inputStatus.emit_property_changed('Touchpad', new GLib.Variant('(ss)', [padState, padName]));
         }
+    }
+
+    _showStatus(state, mouse, padState = 'unavailable', padName = '') {
+        if (state === 'disabled')
+            padState = 'disabled';
+        this._setPadStatus(padState, padName);
         if (padState === 'active' || padState === 'passive') {
             if (state !== 'active')
                 mouse = padName;
@@ -169,7 +183,7 @@ export default class PasteGo extends Extension {
         let actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
         while (actor && !(actor instanceof Meta.WindowActor))
             actor = actor.get_parent();
-        const target = actor?.meta_window;
+        const target = actor && actor.meta_window;
         if (!target || target.is_override_redirect() || target.get_window_type() === Meta.WindowType.DESKTOP)
             return;
 
@@ -184,7 +198,7 @@ export default class PasteGo extends Extension {
         if (!this._menu.open(x, y)) {
             this._target = null;
             if (this._settings.get_boolean('debug-logging'))
-                console.log('[PasteGo] Menu closed: pointer or keyboard grab unavailable');
+                log('[PasteGo] Menu closed: pointer or keyboard grab unavailable');
         }
     }
 
@@ -201,7 +215,7 @@ export default class PasteGo extends Extension {
         if (this._help)
             return;
 
-        const dialog = createHelpDialog(this._translate, this.metadata['version-name'] ?? this.metadata.version);
+        const dialog = createHelpDialog(this._translate, this.metadata['version-name'] || this.metadata.version);
         this._help = dialog;
         dialog.connect('destroy', () => {
             this._help = null;
@@ -223,7 +237,7 @@ export default class PasteGo extends Extension {
         this._inputStatus.unexport();
         this._inputStatus = null;
         this._cancelInteraction();
-        this._help?.close();
+        this._help && this._help.close();
         this._indicator.destroy();
         this._menu.destroy();
         this._keyboard.destroy();
