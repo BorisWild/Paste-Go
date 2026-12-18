@@ -6,6 +6,9 @@ target=$1
 uuid=pastego@boriswild.github.io
 work=$(mktemp -d)
 cleanup() {
+    if [[ -n ${PASTEGO_SHELL_LOG:-} && -f $work/shell.log ]]; then
+        cp -- "$work/shell.log" "$PASTEGO_SHELL_LOG"
+    fi
     # Give portal processes time to unmount their private document filesystem.
     for attempt in {1..50}; do
         if ! mountpoint -q "$work/run/doc"; then
@@ -56,12 +59,13 @@ esac
                 return 0
             fi
         done
+        echo "Timed out waiting for touchpad status: $1" >&2
         tail -50 shell.log
         exit 1
     }
     wait_status "Test Pad"
     gnome-extensions info "$uuid" | tee info
-    grep -Eq "State: (ACTIVE|ENABLED)" info
+    grep -Eq "State: (ACTIVE|ENABLED)" info || { echo "Extension not active" >&2; exit 1; }
     gsettings set org.gnome.desktop.peripherals.touchpad send-events disabled
     wait_status disabled-gnome
     gsettings set org.gnome.desktop.peripherals.touchpad send-events enabled
@@ -71,7 +75,7 @@ esac
     else
         export GDK_BACKEND=x11
     fi
-    /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { tail -30 shell.log; exit 1; }
+    /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
     kill "$service"
     wait_status unavailable
 ' _ "$uuid" "$project"

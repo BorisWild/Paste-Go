@@ -1,5 +1,9 @@
 name: Ubuntu compatibility
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -7,14 +11,14 @@ jobs:
   archives:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           sudo apt-get update
           sudo apt-get install -y libglib2.0-bin unzip
           bash tests/test_bundles.sh
           python3 scripts/build-extension.py --all-lts
           python3 scripts/package.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pastego-extensions
           path: dist/*.zip
@@ -22,13 +26,29 @@ jobs:
   desktop:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gnome-shell dbus-x11 xvfb xauth xwayland \
-            gsettings-desktop-schemas libgl1-mesa-dri python3-evdev python3-gi gir1.2-gtk-3.0 gir1.2-gudev-1.0 unzip
-          bash tests/test_desktop.sh 46 x11
-          bash tests/test_desktop.sh 46 wayland
+      - uses: actions/checkout@v7
+      - name: Update package index
+        run: sudo apt-get -o Acquire::Retries=3 update
+      - name: Install GNOME desktop test dependencies
+        id: packages
+        run: |
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            gnome-shell gjs gnome-session-bin dbus-x11 xvfb xauth xwayland \
+            gsettings-desktop-schemas libgl1-mesa-dri python3-evdev python3-gi \
+            gir1.2-gtk-3.0 gir1.2-gudev-1.0 libglib2.0-bin unzip
+      - name: Test GNOME 46 on X11
+        run: bash tests/ci-desktop.sh x11
+      - name: Test GNOME 46 on Wayland
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: bash tests/ci-desktop.sh wayland
+      - name: Save desktop logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-logs
+          path: ${{ runner.temp }}/pastego-logs/
+          if-no-files-found: ignore
+          retention-days: 7
 
   ubuntu:
     runs-on: ubuntu-24.04
@@ -41,7 +61,7 @@ jobs:
           - { ubuntu: '24.04', shell: '46', gtk: 'gir1.2-adw-1' }
           - { ubuntu: '26.04', shell: '50', gtk: 'gir1.2-adw-1' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test stock packages and preferences
         run: |
           docker run --rm -v "$PWD:/project:ro" -w /project \
