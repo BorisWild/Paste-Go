@@ -10,8 +10,12 @@ if bash tests/test_desktop.sh 46 "$session" 2>&1 | tee "$logs/$session.log"; the
 else
     status=$?
 fi
-reason=$(grep -E 'Timed out waiting|Extension not active|Paste smoke test failed|JS ERROR|Error:|command not found|No such file' \
-    "$logs/$session.log" | tail -1 || true)
+# Shell also logs unrelated missing optional services during startup.
+reason=$(grep -E '^(Paste check:|Timed out waiting|Extension not active|Paste smoke test failed|GNOME Shell exited|Temporary portal)' \
+    "$logs/$session.log" | head -1 || true)
+if [[ -z $reason ]]; then
+    reason=$(grep -E 'JS ERROR|Error:|command not found|cannot open display' "$logs/$session.log" | tail -1 || true)
+fi
 reason=${reason:-See desktop-logs/$session.log}
 reason=${reason//%/%25}
 reason=${reason//$'\r'/%0D}

@@ -40,6 +40,7 @@ esac
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
+    gsettings set org.gnome.desktop.interface enable-animations false
     gsettings set org.gnome.shell enabled-extensions "[\"$uuid\"]"
     gsettings set org.gnome.shell disable-user-extensions false
     if [[ -n ${DISPLAY:-} ]]; then
@@ -52,7 +53,7 @@ esac
     wait_status() {
         for attempt in {1..15}; do
             sleep 1
-            kill -0 "$pid" 2>/dev/null || break
+            kill -0 "$pid" 2>/dev/null || { echo "GNOME Shell exited while waiting for $1" >&2; break; }
             if gdbus call --session --dest org.gnome.Shell --object-path /io/github/BorisWild/PasteGo/InputStatus \
                 --method org.freedesktop.DBus.Properties.Get io.github.BorisWild.PasteGo.InputStatus Touchpad \
                 2>/dev/null | grep -F "$1"; then

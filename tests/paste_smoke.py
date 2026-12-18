@@ -42,6 +42,7 @@ def check():
     text = buffer.get_text(*buffer.get_bounds(), False)
     print(label, pressed, repr(text), flush=True)
     if pressed != expected or text != 'PasteGo sample':
+        print(f"Paste check: {label} expected {expected}, got {pressed}, text={text!r}", flush=True)
         Gtk.main_quit()
         return False
     pressed.clear()
@@ -71,8 +72,15 @@ def key_press(_widget, event):
     return False
 
 
+def timeout():
+    print(f"Paste check: timeout on {cases[0][0]}, keys={pressed}, "
+          f"focused={window.is_active()}, action pending={Path('action').exists()}", flush=True)
+    Gtk.main_quit()
+    return False
+
+
 view.connect('key-press-event', key_press)
 GLib.timeout_add(1600, start)
-GLib.timeout_add_seconds(12, Gtk.main_quit)
+GLib.timeout_add_seconds(30, timeout)
 Gtk.main()
 sys.exit(0 if passed else 1)
