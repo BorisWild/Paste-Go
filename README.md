@@ -1,6 +1,6 @@
 # Paste & Go
 
-Paste & Go adds a paste menu for mice and touchpads to Ubuntu Desktop with GNOME Shell. Run commands in a terminal, send chat messages, or search the web in one step.
+Paste & Go adds a copy and paste menu for mice and touchpads to Ubuntu Desktop with GNOME Shell. Run commands in a terminal, send chat messages, or search the web in one step.
 
 Copy text or an image, hold the right mouse button, and choose an action from the menu. By default, the menu opens after 300 ms. A quick right-click works as usual in the app.
 
@@ -19,10 +19,13 @@ Copy text or an image, hold the right mouse button, and choose an action from th
 
 | Menu item | Keys sent to the app |
 |---|---|
+| Copy | No keys (`PRIMARY` → `CLIPBOARD`) |
 | Paste | `Ctrl+V` |
 | Paste & Enter | `Ctrl+V`, then `Enter` |
 | Chat Paste | `Ctrl+V`, then `Ctrl+Enter` |
 | Terminal Paste | `Ctrl+Shift+V`, then `Enter` |
+
+Select text and choose **Copy** to put the system selection (`PRIMARY`) on the clipboard without sending keystrokes, even in a terminal. Some apps do not publish selections, so `PRIMARY` may still contain text from another window. If no readable text is available, the clipboard stays unchanged. Copy supports text only.
 
 Use **Paste** or **Chat Paste** for screenshots and other images in apps that support image pasting. Text, including multiple lines and tabs, must be under 1 MiB. The limit applies only to text.
 
@@ -105,7 +108,7 @@ journalctl --user -b _COMM=gnome-shell -g '\[PasteGo\]' -f
 ## Devices and permissions
 
 - **Input Service** runs under a dedicated system account called `pastego`. The udev rules give that account access to read supported USB and Bluetooth mice and touchpads on the main local seat (`seat0`) and to write to `/dev/uinput`. The service checks each device's capabilities before taking exclusive control with `EVIOCGRAB`. Input devices that expose keyboard keys alongside mouse buttons, and virtual devices created by Paste & Go are excluded. The service runs without membership in the `input` group or additional Linux capabilities.
-- **GNOME Shell extension** runs in your desktop session. It shows the menu, checks the clipboard formats and the focused window, and sends shortcuts using GNOME's virtual keyboard. The destination app reads the clipboard directly. Paste & Go leaves the clipboard intact and keeps its contents out of the logs.
+- **GNOME Shell extension** runs in your desktop session. It shows the menu, checks the clipboard formats and the focused window, and sends shortcuts using GNOME's virtual keyboard. The destination app reads the clipboard directly. Only **Copy** writes to the clipboard. Clipboard contents stay out of the logs.
 - The system D-Bus policy allows requests from the user who installed Paste & Go. The service checks that the user has an active local session through logind. The extension renews permission to capture devices every 900 ms. The service releases the devices when you disable the extension, lock the screen, or log out, or when the client disconnects. If the client stops responding, the permission expires in about three seconds. If the service crashes, the operating system closes its open device connections and releases the devices.
 - With **Automatic** selected, Paste & Go captures one supported mouse. Use **Physical mouse** in Settings to select a specific device. If you unplug it, the service waits for it to reconnect. For a USB mouse without a unique device ID, the selection is tied to the USB port.
 

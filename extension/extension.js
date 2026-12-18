@@ -42,7 +42,7 @@ export default class PasteGo extends Extension {
         this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', [this._state, this._mouse]));
         this._help = null;
         this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate);
-        this._menu = new PasteMenu(this._translate, action => this._paste(action));
+        this._menu = new PasteMenu(this._translate, action => this._runMenuAction(action));
         this._indicator = new PanelMenu.Button(0.5, 'Paste&Go');
         const indicatorIcon = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
@@ -202,7 +202,7 @@ export default class PasteGo extends Extension {
         }
     }
 
-    _paste(action) {
+    _runMenuAction(action) {
         const target = this._target;
         this._target = null;
         if (target)

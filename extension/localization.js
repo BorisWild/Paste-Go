@@ -43,6 +43,11 @@ const RUSSIAN = {
     'Log mouse gestures and paste diagnostics to the journal.':
         'Записывать в журнал события мыши и диагностику вставки.',
 
+    'Copy': 'Копировать',
+    'Could not update the clipboard.': 'Не удалось обновить буфер обмена.',
+    'No selected text available.': 'Нет доступного выделенного текста.',
+    'Copy uses the system text selection, which may come from another window.':
+        '«Копировать» берёт выделенный текст из PRIMARY. Он может быть из другого окна.',
     'Paste': 'Вставить',
     'Paste & Enter': 'Вставить & Enter',
     'Chat Paste': 'Вставить в чат',

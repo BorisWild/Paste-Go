@@ -6,6 +6,7 @@ import * as Dialog from 'resource:///org/gnome/shell/ui/dialog.js';
 import {ModalDialog} from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 const COMMANDS = [
+    ['Copy', 'PRIMARY → CLIPBOARD'],
     ['Paste', 'Ctrl+V'],
     ['Paste & Enter', 'Ctrl+V, then Enter'],
     ['Chat Paste', 'Ctrl+V, then Ctrl+Enter'],
@@ -47,6 +48,7 @@ export function createHelpDialog(translate, version) {
         commands.add_child(row);
     }
 
+    body.add_child(wrappedLabel(translate('Copy uses the system text selection, which may come from another window.')));
     body.add_child(wrappedLabel(translate('Use the Terminal options in terminal windows. Chat Paste pastes and sends messages in apps that support Ctrl+Enter.')));
     //body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
     body.add_child(wrappedLabel(translate('Use Paste or Chat Paste for images. The destination app must support pasting images.')));

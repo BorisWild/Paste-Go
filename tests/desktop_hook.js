@@ -1,9 +1,17 @@
         // Test archive only. Drive the real menu and virtual keyboard on a private display.
+        let copying = false;
         let lastState = null;
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
             if (!this._indicator)
                 return GLib.SOURCE_REMOVE;
             const path = GLib.build_filenamev([GLib.get_home_dir(), 'action']);
+            if (copying) {
+                if (!this._keyboard._action) {
+                    copying = false;
+                    GLib.unlink(path);
+                }
+                return GLib.SOURCE_CONTINUE;
+            }
             if (!GLib.file_test(path, GLib.FileTest.EXISTS))
                 return GLib.SOURCE_CONTINUE;
             const focused = global.display.get_focus_window();
@@ -32,12 +40,15 @@
                 return GLib.SOURCE_CONTINUE;
             // Wait for the compositor to see the GTK clipboard before opening the menu.
             const formats = global.display.get_selection()
-                .get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD) || [];
+                .get_mimetypes(label === 'Copy' ? Meta.SelectionType.SELECTION_PRIMARY
+                    : Meta.SelectionType.SELECTION_CLIPBOARD) || [];
             if (!formats.length)
                 return GLib.SOURCE_CONTINUE;
             this._gesture();
             if (this._menu.isOpen && this._target === focused) {
-                GLib.unlink(path);
+                copying = label === 'Copy';
+                if (!copying)
+                    GLib.unlink(path);
                 this._menu._items.get(label).activate(null);
             }
             return GLib.SOURCE_CONTINUE;

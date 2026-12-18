@@ -22,6 +22,7 @@ export class PasteMenu {
         this._manager = new PopupMenu.PopupMenuManager(this._anchor);
         this._manager.addMenu(this._menu);
 
+        this._addItem('Copy', 'edit-copy-symbolic', null, () => onAction({copy: true}));
         this._addItem('Paste', 'edit-paste-symbolic', null, () => onAction({}));
         this._addItem('Paste & Enter', 'input-keyboard-symbolic', '↵', () => onAction({afterPaste: 'Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());

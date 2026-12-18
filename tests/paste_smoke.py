@@ -22,6 +22,14 @@ window.fullscreen()
 window.show_all()
 view.grab_focus()
 clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+primary = Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY)
+sample = '  Привет 👋\nPasteGo\t sample  '
+copies = [
+    ('First selection', 'First selection'),
+    (sample, sample),
+    ('', sample),
+    ('x' * (1024 * 1024), sample),
+]
 cases = [
     ('Paste', ['Ctrl+v']),
     ('Paste & Enter', ['Ctrl+v', 'Return']),
@@ -36,8 +44,32 @@ def prepare_clipboard():
     # Wayland needs keyboard focus before the client can own the clipboard.
     if not window.is_active():
         return True
-    clipboard.set_text('PasteGo sample', -1)
-    return start()
+    return copy_selection()
+
+
+def copy_selection():
+    text, _ = copies[0]
+    if text == sample:
+        buffer = view.get_buffer()
+        buffer.set_text(text)
+        buffer.select_range(*buffer.get_bounds())
+    else:
+        primary.set_text(text, -1)
+    Path('action').write_text('Copy')
+    GLib.timeout_add(100, check_copy)
+    return False
+
+
+def check_copy():
+    if Path('action').exists():
+        return True
+    text, expected = copies[0]
+    if clipboard.wait_for_text() != expected:
+        return True
+    print(f'Copy OK ({len(text)} characters, preserved={text != expected})', flush=True)
+    copies.pop(0)
+    GLib.timeout_add(300, copy_selection if copies else start)
+    return False
 
 
 def start():
@@ -52,7 +84,7 @@ def check():
     buffer = view.get_buffer()
     text = buffer.get_text(*buffer.get_bounds(), False)
     print(label, pressed, repr(text), flush=True)
-    if pressed != expected or text != 'PasteGo sample':
+    if pressed != expected or text != sample:
         print(f"Paste check: {label} expected {expected}, got {pressed}, text={text!r}", flush=True)
         Gtk.main_quit()
         return False
@@ -67,6 +99,10 @@ def check():
 
 def key_press(_widget, event):
     key = Gdk.keyval_name(event.keyval)
+    if copies:
+        print(f"Paste check: Copy sent unexpected key {key}", flush=True)
+        Gtk.main_quit()
+        return True
     if key not in ('v', 'V', 'Return'):
         return False
     ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
@@ -88,7 +124,7 @@ def timeout():
     action = Path('action')
     pending = action.read_text() if action.exists() else 'consumed'
     shell = state.read_text() if state.exists() else 'no Shell response'
-    print(f"Paste check: timeout on {cases[0][0]}, keys={pressed}, "
+    print(f"Paste check: timeout on {'Copy' if copies else cases[0][0]}, keys={pressed}, "
           f"focused={window.is_active()}, pending={pending}, {shell}", flush=True)
     Gtk.main_quit()
     return False

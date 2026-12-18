@@ -2,10 +2,12 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
+const PRIMARY = Meta.SelectionType.SELECTION_PRIMARY;
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
 const SIZE_LIMIT = 1024 * 1024;
 const FOLLOW_UP_KEYS = {
@@ -17,34 +19,37 @@ const OTHER_MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.C
     Clutter.ModifierType.MOD5_MASK | Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.META_MASK |
     Clutter.ModifierType.HYPER_MASK;
 
-function readClipboardText(selection, formats, cancellable, callback) {
+function readSelectionText(selection, type, formats, cancellable, callback) {
     const format = ['text/plain;charset=utf-8', 'utf8_string', 'text/plain', 'string']
         .map(wanted => formats.find(available => available.toLowerCase() === wanted))
         .find(Boolean);
     if (!format) {
-        callback(false);
+        callback(null);
         return;
     }
     const stream = Gio.MemoryOutputStream.new_resizable();
-    selection.transfer_async(CLIPBOARD, format, SIZE_LIMIT, stream, cancellable, (source, result) => {
-        let readable = false;
+    selection.transfer_async(type, format, SIZE_LIMIT, stream, cancellable, (source, result) => {
+        let text = null;
         try {
             if (source.transfer_finish(result) && stream.get_data_size() < SIZE_LIMIT) {
                 stream.close(null);
                 const bytes = stream.steal_as_bytes();
                 const encoding = format.toLowerCase() === 'string' ? 'iso-8859-1' : 'utf-8';
                 const data = bytes.get_data();
-                if (typeof TextDecoder === 'undefined') {
-                    const [converted, consumed] = GLib.convert(data, 'UTF-8', encoding);
-                    readable = consumed === data.length && converted.length > 0;
-                } else {
-                    readable = new TextDecoder(encoding, {fatal: true}).decode(data).length > 0;
+                if (data.length && !data.includes(0)) {
+                    if (typeof TextDecoder === 'undefined' || encoding !== 'utf-8') {
+                        const [converted, consumed] = GLib.convert(data, 'UTF-8', encoding);
+                        if (consumed === data.length && converted.length < SIZE_LIMIT)
+                            text = imports.byteArray.toString(converted);
+                    } else {
+                        text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(data);
+                    }
                 }
             }
         } catch {
             // Clipboard owners may disappear, return malformed text or time out.
         }
-        callback(readable);
+        callback(text);
     });
 }
 
@@ -60,15 +65,13 @@ export class Keyboard {
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     }
 
-    start(window, {terminal = false, afterPaste = null}) {
+    start(window, {copy = false, terminal = false, afterPaste = null}) {
         this.cancel();
         if (!window || !window.get_compositor_private() || !this._canAct()) {
-            this._debug('Paste skipped: target window or input service unavailable');
+            this._debug('Action skipped: target window or input service unavailable');
             return;
         }
-        const shortcut = terminal ? 'Ctrl+Shift+V' : 'Ctrl+V';
-        this._debug(`Paste requested: ${shortcut}${afterPaste ? `, then ${afterPaste}` : ''}`);
-        const action = {window, terminal, shortcut, afterPaste, cancellable: new Gio.Cancellable()};
+        const action = {window, terminal, afterPaste, cancellable: new Gio.Cancellable()};
         this._action = action;
         action.closed = window.connect('unmanaged', () => this.cancel('target window closed'));
         action.focus = global.display.connect('notify::focus-window', () => {
@@ -77,10 +80,17 @@ export class Keyboard {
                 this.cancel('target window lost focus');
         });
         action.selection = this._selection.connect('owner-changed', (_selection, type) => {
-            if (type === CLIPBOARD)
-                this.cancel('clipboard owner changed');
+            if (type === CLIPBOARD || (copy && type === PRIMARY))
+                this.cancel('selection owner changed');
         });
 
+        if (copy) {
+            this._copyPrimary(action);
+            return;
+        }
+
+        action.shortcut = terminal ? 'Ctrl+Shift+V' : 'Ctrl+V';
+        this._debug(`Paste requested: ${action.shortcut}${afterPaste ? `, then ${afterPaste}` : ''}`);
         const formats = this._selection.get_mimetypes(CLIPBOARD) || [];
         if (formats.some(format => format.toLowerCase().startsWith('image/'))) {
             if (terminal || afterPaste === 'Enter') {
@@ -94,7 +104,7 @@ export class Keyboard {
         }
 
         this._later(action, 2500, () => this._unavailable('clipboard read timed out'));
-        readClipboardText(this._selection, formats, action.cancellable, readable => {
+        readSelectionText(this._selection, CLIPBOARD, formats, action.cancellable, readable => {
             if (this._action !== action)
                 return;
             this._clearTimer(action);
@@ -105,6 +115,36 @@ export class Keyboard {
             this._debug('Clipboard text validated');
             this._restoreFocus(action);
         });
+    }
+
+    _copyPrimary(action) {
+        const failed = () => {
+            this.cancel();
+            Main.notify('PasteGo', this._translate('No selected text available.'));
+        };
+        this._later(action, 2500, failed);
+        try {
+            const formats = this._selection.get_mimetypes(PRIMARY) || [];
+            readSelectionText(this._selection, PRIMARY, formats, action.cancellable, text => {
+                if (this._action !== action)
+                    return;
+                if (!text) {
+                    failed();
+                    return;
+                }
+                // Disconnect owner-changed before replacing CLIPBOARD ourselves.
+                this.cancel();
+                if (!this._canAct() || !action.window.get_compositor_private())
+                    return;
+                try {
+                    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+                } catch {
+                    Main.notify('PasteGo', this._translate('Could not update the clipboard.'));
+                }
+            });
+        } catch {
+            failed();
+        }
     }
 
     _unavailable(reason) {
@@ -213,7 +253,7 @@ export class Keyboard {
         if (!action)
             return;
         if (reason)
-            this._debug(`Paste cancelled: ${reason}`);
+            this._debug(`Action cancelled: ${reason}`);
         this._action = null;
         this._clearTimer(action);
         action.cancellable.cancel();
