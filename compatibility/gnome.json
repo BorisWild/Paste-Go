@@ -1,0 +1,15 @@
+{
+  "Legacy": {
+    "versions": ["3.36"],
+    "sessions": ["x11"]
+  },
+  "Transitional": {
+    "versions": ["42"],
+    "sessions": ["x11", "wayland"]
+  },
+  "Modern": {
+    "versions": ["45", "46", "47", "48", "49", "50", "51"],
+    "sessions": ["wayland"],
+    "x11_versions": ["45", "46", "47", "48", "49"]
+  }
+}

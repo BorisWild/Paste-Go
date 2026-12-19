@@ -12,7 +12,6 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from profiles import ROOT, COMPAT, PROFILES
 
 SOURCE = ROOT / 'extension'
-TARGETS = {p['gnome']: p['profile'] for p in PROFILES.values()}
 
 
 def combine(header, modules):
@@ -27,10 +26,9 @@ def combine(header, modules):
     return result
 
 
-def build(version, output):
-    profile = TARGETS[version]
+def build(profile, output):
     info = json.loads((SOURCE / 'metadata.json').read_text())
-    info['shell-version'] = [version]
+    info['shell-version'] = PROFILES[profile]['versions']
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temp:
         stage = Path(temp) / 'bundle'
@@ -45,7 +43,7 @@ def build(version, output):
         else:
             shared = ['localization', 'ipc', 'status']
             shell = combine('legacy/shell.js', shared + [
-                'touchpad', 'keyboard', 'menu', 'help', 'extension'])
+                'compat', 'touchpad', 'keyboard', 'menu', 'help', 'extension'])
             if profile == 'Legacy':
                 info.pop('session-modes', None)
                 prefs = combine('legacy/prefs-gtk3.js', shared)
@@ -54,7 +52,7 @@ def build(version, output):
             (stage / 'extension.js').write_text(shell)
             (stage / 'prefs.js').write_text(prefs)
         (stage / 'metadata.json').write_text(json.dumps(info, indent=2) + '\n')
-        archive = Path(temp) / ('pastego-gnome-' + version + '.zip')
+        archive = Path(temp) / ('pastego-' + profile.lower() + '.zip')
         with ZipFile(archive, 'w', ZIP_DEFLATED) as bundle:
             for path in sorted(stage.rglob('*')):
                 if path.is_file():
@@ -69,9 +67,9 @@ def build(version, output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument('--all-lts', action='store_true')
-    target.add_argument('--gnome', choices=TARGETS)
+    target.add_argument('--all', action='store_true')
+    target.add_argument('--profile', choices=PROFILES)
     parser.add_argument('--output', type=Path, default=ROOT / 'dist')
     args = parser.parse_args()
-    for version in (TARGETS if args.all_lts else [args.gnome]):
-        build(version, args.output)
+    for profile in (PROFILES if args.all else [args.profile]):
+        build(profile, args.output)

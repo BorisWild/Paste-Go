@@ -1,3 +1,4 @@
+import {createVirtualKeyboard, isX11} from './compat.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -59,10 +60,7 @@ export class Keyboard {
         this._canAct = canAct;
         this._translate = translate;
         this._selection = global.display.get_selection();
-        this._device = (typeof global.stage.get_context === 'function'
-            ? global.stage.get_context().get_backend()
-            : Clutter.get_default_backend()).get_default_seat()
-            .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        this._device = createVirtualKeyboard();
     }
 
     start(window, {copy = false, terminal = false, afterPaste = null}) {
@@ -186,7 +184,7 @@ export class Keyboard {
             keys.push(Clutter.KEY_Shift_L);
         // X11 resolves virtual key symbols in the active layout. On standard Russian,
         // the key at V is Cyrillic М, the same physical key used for paste.
-        const russianX11 = typeof Meta.is_wayland_compositor === 'function' && !Meta.is_wayland_compositor() &&
+        const russianX11 = isX11() &&
             (getInputSourceManager().currentSource || {}).id === 'ru';
         keys.push(russianX11 ? Clutter.KEY_Cyrillic_em : Clutter.KEY_v);
         action.pasted = true;

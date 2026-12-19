@@ -4,18 +4,30 @@ set -euo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
-/usr/bin/python3 -B "$project/scripts/build-extension.py" --all-lts --output "$out"
-for version in 3.36 42 46 50; do
-    dir=$out/$version
-    unzip -q "$out/pastego-gnome-$version.zip" -d "$dir"
-    grep -Fq "\"$version\"" "$dir/metadata.json"
+/usr/bin/python3 -B "$project/scripts/build-extension.py" --all --output "$out"
+for profile in Legacy Transitional Modern; do
+    dir=$out/$profile
+    unzip -q "$out/pastego-${profile,,}.zip" -d "$dir"
+    python3 - "$project" "$dir" "$profile" <<'PY'
+import json
+from pathlib import Path
+import sys
+root, bundle, profile = sys.argv[1:]
+profiles = json.loads((Path(root) / 'compatibility/gnome.json').read_text())
+info = json.loads((Path(bundle) / 'metadata.json').read_text())
+assert info['shell-version'] == profiles[profile]['versions']
+assert info['uuid'] == 'pastego@boriswild.github.io'
+assert info['settings-schema'] == 'io.github.BorisWild.PasteGo'
+assert (Path(bundle) / 'compat.js').is_file() == (profile == 'Modern')
+assert 'isolated input test' not in (Path(bundle) / 'extension.js').read_text()
+PY
     test -f "$dir/schemas/gschemas.compiled"
     gsettings --schemadir "$dir/schemas" list-keys io.github.BorisWild.PasteGo | grep -Fx 'touchpad-corner'
     for file in "$dir"/*.js; do
         node --input-type=module --check < "$file"
     done
-    case $version in
-        3.36|42)
+    case $profile in
+        Legacy|Transitional)
             if grep -E '^(import |export )' "$dir"/*.js; then exit 1; fi
             grep -q 'function init()' "$dir/extension.js"
             grep -q 'function init()' "$dir/prefs.js"
@@ -23,21 +35,21 @@ for version in 3.36 42 46 50; do
         *) grep -q 'export default class PasteGo' "$dir/extension.js" ;;
     esac
 done
-grep -q 'function buildPrefsWidget' "$out/3.36/prefs.js"
-grep -q 'function fillPreferencesWindow' "$out/42/prefs.js"
-if /usr/bin/python3 "$project/scripts/build-extension.py" --gnome 51 --output "$out" 2>/dev/null; then
+grep -q 'function buildPrefsWidget' "$out/Legacy/prefs.js"
+grep -q 'function fillPreferencesWindow' "$out/Transitional/prefs.js"
+if /usr/bin/python3 "$project/scripts/build-extension.py" --profile Unknown --output "$out" 2>/dev/null; then
     exit 1
 fi
 
-# Reopen the same private preferences with each successive LTS schema.
+# Reopen the same private preferences with each successive profile schema.
 export GSETTINGS_BACKEND=keyfile XDG_CONFIG_HOME="$out/config"
 mkdir -p "$XDG_CONFIG_HOME"
 schema=io.github.BorisWild.PasteGo
-gsettings --schemadir "$out/3.36/schemas" set "$schema" interface-language ru
-gsettings --schemadir "$out/3.36/schemas" set "$schema" paste-to-enter-delay 410
-gsettings --schemadir "$out/3.36/schemas" set "$schema" mouse-device previous-device
-for version in 42 46 50; do
-    settings=(gsettings --schemadir "$out/$version/schemas" get "$schema")
+gsettings --schemadir "$out/Legacy/schemas" set "$schema" interface-language ru
+gsettings --schemadir "$out/Legacy/schemas" set "$schema" paste-to-enter-delay 410
+gsettings --schemadir "$out/Legacy/schemas" set "$schema" mouse-device previous-device
+for profile in Transitional Modern; do
+    settings=(gsettings --schemadir "$out/$profile/schemas" get "$schema")
     [[ $("${settings[@]}" interface-language) == "'ru'" ]]
     [[ $("${settings[@]}" paste-to-enter-delay) == 'uint32 410' ]]
     [[ $("${settings[@]}" mouse-device) == "'previous-device'" ]]

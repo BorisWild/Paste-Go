@@ -14,6 +14,18 @@
             }
             if (!GLib.file_test(path, GLib.FileTest.EXISTS))
                 return GLib.SOURCE_CONTINUE;
+            const data = GLib.file_get_contents(path)[1];
+            const label = typeof TextDecoder === 'undefined'
+                ? imports.byteArray.toString(data) : new TextDecoder().decode(data);
+            // Simulate the session-mode transition inside the private Shell only.
+            if (label === 'lock' || label === 'unlock') {
+                GLib.unlink(path);
+                if (label === 'lock')
+                    Main.sessionMode.pushMode('unlock-dialog');
+                else
+                    Main.sessionMode.popMode('unlock-dialog');
+                return GLib.SOURCE_CONTINUE;
+            }
             const focused = global.display.get_focus_window();
             const title = 'PasteGo isolated input test';
             const target = global.get_window_actors().map(actor => actor.meta_window)
@@ -33,9 +45,6 @@
                     Main.activateWindow(target, global.get_current_time());
                 return GLib.SOURCE_CONTINUE;
             }
-            const data = GLib.file_get_contents(path)[1];
-            const label = typeof TextDecoder === 'undefined'
-                ? imports.byteArray.toString(data) : new TextDecoder().decode(data);
             if (!this._menu._items.has(label))
                 return GLib.SOURCE_CONTINUE;
             // Wait for the compositor to see the GTK clipboard before opening the menu.

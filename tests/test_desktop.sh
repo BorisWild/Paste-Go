@@ -24,9 +24,11 @@ trap cleanup EXIT
 export GNOME_SHELL_SESSION_MODE=user LC_ALL=C HOME=$work XDG_RUNTIME_DIR=$work/run XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
 unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME/Desktop"
-/usr/bin/python3 -B "$project/scripts/build-extension.py" --gnome "$target" --output "$work"
+/usr/bin/python3 -B "$project/scripts/build-extension.py" --profile Modern --output "$work"
+[[ $(gnome-shell --version) =~ ^GNOME\ Shell\ ([0-9]+)(\.|$) && ${BASH_REMATCH[1]} == "$target" ]] ||
+    { echo "Expected GNOME Shell $target, found $(gnome-shell --version)" >&2; exit 1; }
 mkdir -p "$XDG_DATA_HOME/gnome-shell/extensions"
-unzip -q "$work/pastego-gnome-$target.zip" -d "$XDG_DATA_HOME/gnome-shell/extensions/$uuid"
+unzip -q "$work/pastego-modern.zip" -d "$XDG_DATA_HOME/gnome-shell/extensions/$uuid"
 sed -i "/this._menu = new PasteMenu/r $project/tests/desktop_hook.js" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/extension.js"
 cd "$work"
 runner=()
@@ -87,6 +89,24 @@ esac
         export GDK_BACKEND=x11
     fi
     /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
+    wait_release() {
+        for attempt in {1..50}; do
+            [[ -f released ]] && break
+            sleep .1
+        done
+        [[ -f released ]] || { echo "Missing Release on $1"; exit 1; }
+    }
+    rm -f released
+    printf lock >action
+    wait_status disabled
+    wait_release lock
+    printf unlock >action
+    wait_status "Test Pad"
+    rm -f released
+    gnome-extensions disable "$uuid"
+    wait_release disable
+    gnome-extensions enable "$uuid"
+    wait_status "Test Pad"
     kill "$service"
     wait_status unavailable
 ' _ "$uuid" "$project" "$test_session"

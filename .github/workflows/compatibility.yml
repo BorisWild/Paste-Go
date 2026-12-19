@@ -16,12 +16,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libglib2.0-bin unzip
           bash tests/test_bundles.sh
-          python3 scripts/build-extension.py --all-lts
+          python3 scripts/build-extension.py --all
           python3 scripts/package.py
       - uses: actions/upload-artifact@v7
         with:
           name: pastego-extensions
           path: dist/*.zip
+
+  shell-api:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [45, 46, 47, 48, 49, 50, 51]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: GNOME/gnome-shell
+          ref: gnome-${{ matrix.shell }}
+          path: upstream
+          sparse-checkout: js/ui
+          persist-credentials: false
+      - name: Check Shell source APIs (static only)
+        run: python3 tests/check_shell_api.py upstream ${{ matrix.shell }}
 
   desktop:
     runs-on: ubuntu-24.04
@@ -56,22 +74,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ubuntu: '20.04', shell: '3.36', gtk: 'gir1.2-gtk-3.0' }
-          - { ubuntu: '22.04', shell: '42', gtk: 'gir1.2-adw-1' }
-          - { ubuntu: '24.04', shell: '46', gtk: 'gir1.2-adw-1' }
-          - { ubuntu: '26.04', shell: '50', gtk: 'gir1.2-adw-1' }
+          - { ubuntu: '20.04', profile: Legacy }
+          - { ubuntu: '22.04', profile: Transitional }
+          - { ubuntu: '24.04', profile: Modern }
+          - { ubuntu: '26.04', profile: Modern }
     steps:
       - uses: actions/checkout@v7
       - name: Test stock packages and preferences
         run: |
+          packages=$(PYTHONPATH=scripts python3 -c 'from profiles import get_distribution_dependencies; print(*get_distribution_dependencies("ubuntu", "${{ matrix.profile }}"))')
           docker run --rm -v "$PWD:/project:ro" -w /project \
             -e DEBIAN_FRONTEND=noninteractive -e PYTHONDONTWRITEBYTECODE=1 \
-            -e TARGET=${{ matrix.shell }} -e GTK=${{ matrix.gtk }} \
+            -e PACKAGES="$packages" -e TARGET=${{ matrix.profile }} \
             ubuntu:${{ matrix.ubuntu }} bash -euc '
               apt-get update
-              apt-get install -y --no-install-recommends python3-evdev python3-gi gir1.2-gudev-1.0 libglib2.0-bin gjs "$GTK" unzip xvfb xauth dbus-x11
+              apt-get install -y --no-install-recommends $PACKAGES unzip xvfb xauth dbus-x11
               python3 -c "import evdev, gi; gi.require_version(\"GUdev\", \"1.0\")"
               python3 -m unittest discover -s tests -v
-              if [ "$TARGET" != 3.36 ]; then gjs -m tests/test_touchpad_mode.js; fi
+              if [ "$TARGET" != Legacy ]; then gjs -m tests/test_touchpad_mode.js; fi
               dbus-run-session -- xvfb-run -a bash tests/test_preferences.sh "$TARGET"
             '

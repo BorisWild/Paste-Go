@@ -1,0 +1,11 @@
+{
+  "ubuntu": {
+    "package_manager": "apt",
+    "dependencies": [
+      "acl", "kmod", "gjs", "python3-evdev", "python3-gi",
+      "gir1.2-gudev-1.0", "libglib2.0-bin"
+    ],
+    "gtk3": ["gir1.2-gtk-3.0"],
+    "gtk4": ["gir1.2-gtk-4.0", "gir1.2-adw-1"]
+  }
+}

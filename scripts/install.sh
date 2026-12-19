@@ -10,25 +10,20 @@ if (( EUID == 0 )); then
 fi
 source "$project/scripts/lib/extension.sh"
 prepare_extension
-printf 'Installing PasteGo for GNOME Shell %s.\n' "$shell_version"
+printf 'Installing PasteGo for GNOME profile %s.\n' "$profile"
 
-sudo bash -s -- "$project" "$EUID" "$shell_version" <<'SYSTEM'
+sudo bash -s -- "$project" "$EUID" "${packages[@]}" <<'SYSTEM'
 set -euo pipefail
 project=$1
 uid=$2
-packages=(acl kmod gjs python3-evdev python3-gi gir1.2-gudev-1.0 libglib2.0-bin)
-if [[ $3 == 3.36 ]]; then
-    packages+=(gir1.2-gtk-3.0)
-else
-    packages+=(gir1.2-gtk-4.0 gir1.2-adw-1)
-fi
-apt-get -s install --no-install-recommends "${packages[@]}" >/dev/null
-apt-get install -y --no-install-recommends "${packages[@]}"
+shift 2
+packages=("$@")
 if [[ ! -f /etc/sysusers.d/pastego.conf ]] &&
     { getent passwd pastego >/dev/null || getent group pastego >/dev/null; }; then
     echo 'The user or group pastego already exists outside this installation.' >&2
     exit 1
 fi
+apt-get --no-remove install -y --no-install-recommends "${packages[@]}"
 if systemctl is-active --quiet pastego.service; then
     systemctl stop pastego.service
 fi
