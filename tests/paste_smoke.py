@@ -6,7 +6,7 @@ import gi
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 if os.environ['DBUS_SYSTEM_BUS_ADDRESS'] != os.environ['DBUS_SESSION_BUS_ADDRESS']:
     raise SystemExit('Requires the isolated test bus')
@@ -31,11 +31,15 @@ copies = [
     ('x' * (1024 * 1024), sample),
 ]
 cases = [
-    ('Paste', ['Ctrl+v']),
-    ('Paste & Enter', ['Ctrl+v', 'Return']),
-    ('Chat Paste', ['Ctrl+v', 'Ctrl+Return']),
-    ('Terminal Paste', ['Ctrl+Shift+v', 'Return']),
+    ('Paste', ['Ctrl+v'], 'text'),
+    ('Paste & Enter', ['Ctrl+v', 'Return'], 'text'),
+    ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'text'),
+    ('Terminal Paste', ['Ctrl+Shift+v', 'Return'], 'text'),
+    ('Paste', ['Ctrl+v'], 'image'),
+    ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'image'),
 ]
+image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 3, 2)
+image.fill(0x235678ff)
 pressed = []
 passed = False
 
@@ -74,17 +78,26 @@ def check_copy():
 
 def start():
     view.get_buffer().set_text('')
+    if cases[0][2] == 'image' and not clipboard.wait_is_image_available():
+        clipboard.set_image(image)
     Path('action').write_text(cases[0][0])
     return False
 
 
 def check():
     global passed
-    label, expected = cases.pop(0)
+    label, expected, kind = cases.pop(0)
     buffer = view.get_buffer()
     text = buffer.get_text(*buffer.get_bounds(), False)
     print(label, pressed, repr(text), flush=True)
-    if pressed != expected or text != sample:
+    if kind == 'image':
+        pasted = buffer.get_start_iter().get_pixbuf()
+        valid = pasted and pasted.get_width() == 3 and pasted.get_height() == 2 and \
+            pasted.get_pixels()[:3] == image.get_pixels()[:3]
+        print('Image pasted:', bool(valid), flush=True)
+    else:
+        valid = text == sample
+    if pressed != expected or not valid or not window.is_active():
         print(f"Paste check: {label} expected {expected}, got {pressed}, text={text!r}", flush=True)
         Gtk.main_quit()
         return False
@@ -112,6 +125,13 @@ def key_press(_widget, event):
     if len(pressed) == 1:
         GLib.timeout_add(650, check)
     if key == 'Return':
+        return True
+    # Gtk.TextView only handles text by default. Act as an image-aware editor.
+    if ctrl and not shift and cases[0][2] == 'image':
+        pixbuf = clipboard.wait_for_image()
+        if pixbuf:
+            buffer = view.get_buffer()
+            buffer.insert_pixbuf(buffer.get_start_iter(), pixbuf)
         return True
     if ctrl and shift:
         view.get_buffer().paste_clipboard(clipboard, None, True)

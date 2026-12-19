@@ -1,3 +1,4 @@
+import {verticalLayout} from './compat.js';
 import Clutter from 'gi://Clutter';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
@@ -21,8 +22,7 @@ function wrappedLabel(text) {
 }
 
 export function createHelpDialog(translate, version) {
-    const vertical = typeof Clutter.Orientation !== 'undefined' && 'orientation' in St.BoxLayout.prototype
-        ? {orientation: Clutter.Orientation.VERTICAL} : {vertical: true};
+    const vertical = verticalLayout();
     const dialog = new ModalDialog({styleClass: 'pastego-help', shouldFadeOut: false});
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({
         title: translate('Copy. Paste. Go!'),

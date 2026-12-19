@@ -31,18 +31,26 @@ Use **Paste** or **Chat Paste** for screenshots and other images in apps that su
 
 **Copy. Paste. Go.**
 
-## Ubuntu compatibility
+## Supported Distributions
 
-| Ubuntu LTS | GNOME Shell | Sessions | Preferences | Status |
-|---|---|---|---|---|
-| 20.04 | 3.36 | X11 | GTK 3 | Experimental |
-| 22.04 | 42 | X11, Wayland | GTK 4 | Experimental |
-| 24.04 | 46 | X11, Wayland | GTK 4 | Experimental |
-| 26.04 | 50 | Wayland | GTK 4 | Experimental |
+Only Ubuntu Desktop (`ID=ubuntu`) with an active local GNOME session on `seat0` is supported. The Ubuntu release is shown for diagnostics. Shell version and session determine the profile, including on interim Ubuntu releases.
 
-Run `./scripts/check-compatibility.sh` without sudo to check the local session, packages and devices. It reads device metadata without taking control of input. Missing dependencies can leave capabilities unknown until installation. Only the listed Ubuntu and Shell pairs on seat0 are enabled. Interim releases require separate validation.
+Run `./scripts/check-compatibility.sh` without sudo. It checks logind, the running Shell on D-Bus, uinput and apt dependency resolution without grabbing devices. Device details may be unavailable until dependencies are installed.
 
-**Experimental** means a build is available with incomplete desktop coverage. **Tested** requires the desktop checklist in a VM. **Verified** also requires physical device tests. **Unsupported** prevents installation. See [validation results](tests/compatibility.md).
+## GNOME Shell Compatibility
+
+| Profile | GNOME Shell | Sessions | Preferences |
+|---|---|---|---|
+| Legacy | 3.36 | X11 | GTK 3 |
+| Transitional | 42 | X11, Wayland | GTK 4 |
+| Modern | 45–49 | Wayland, X11 where available | GTK 4 |
+| Modern | 50–51 | Wayland | GTK 4 |
+
+## Tested Environments
+
+All profiles remain **Experimental**. The current Modern bundle passed isolated X11 and Wayland tests on GNOME 46. Earlier VM runs covered Ubuntu 20.04, 22.04, 24.04 and 26.04. Shell 45, 47–49 and 51 have static API checks only. See [test details](tests/compatibility.md).
+
+**Experimental** means a build is available with incomplete desktop coverage. **Tested** requires the desktop checklist in a VM. **Verified** also requires physical device tests. **Unsupported** prevents installation.
 
 After upgrading Ubuntu, rerun `./scripts/install.sh` and log in again. The UUID and GSettings keys stay the same. Uninstalling first resets preferences. If installation reports missing python3-evdev, check that Ubuntu Universe is enabled and refresh the apt index.
 
@@ -125,7 +133,7 @@ A single-touch pad exposed only as a PS/2 mouse keeps its normal system behaviou
 
 ## Tests
 
-Use `python3 scripts/build-extension.py --all-lts` to build all archives under `dist/`, or select a single target with `--gnome 42`. The ZIP contains the Shell extension only. Install the service from the project folder.
+Run `python3 scripts/build-extension.py --all` for all three extension archives or `python3 scripts/build-extension.py --profile Modern` for one profile. The files in `dist/` are `pastego-legacy.zip`, `pastego-transitional.zip` and `pastego-modern.zip`. Run `python3 scripts/package.py` for `Paste-Go-Ubuntu.zip`, which includes the installer and Input Service sources.
 
 ```bash
 /usr/bin/python3 -m unittest discover -s tests -v

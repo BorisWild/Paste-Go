@@ -1,10 +1,13 @@
 prepare_extension() {
-    shell_version=$("$project/scripts/check-compatibility.sh" --target)
+    local target
+    target=$("$project/scripts/check-compatibility.sh" --target "$@")
+    profile=${target%% *}
+    read -r -a packages <<< "${target#* }"
     bundle=$(mktemp -d)
     trap 'rm -rf -- "$bundle"' EXIT
-    /usr/bin/python3 -B "$project/scripts/build-extension.py" --gnome "$shell_version" --output "$bundle"
+    /usr/bin/python3 -B "$project/scripts/build-extension.py" --profile "$profile" --output "$bundle"
 }
 
 install_extension() {
-    gnome-extensions install --force "$bundle/pastego-gnome-$shell_version.zip"
+    gnome-extensions install --force "$bundle/pastego-${profile,,}.zip"
 }

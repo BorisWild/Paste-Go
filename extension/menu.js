@@ -1,20 +1,16 @@
 import Clutter from 'gi://Clutter';
-import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {PopupAnimation} from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import {addMenuAnchor, hasMenuGrab, NO_ANIMATION} from './compat.js';
 
 export class PasteMenu {
     constructor(translate, onAction) {
         this._translate = translate;
         this._items = new Map();
         this._anchor = new St.Widget({width: 1, height: 1, reactive: false});
-        // Shell 50 dropped the X11 input-region option.
-        const params = typeof Meta.is_wayland_compositor === 'function'
-            ? {affectsInputRegion: false} : {};
-        Main.layoutManager.addTopChrome(this._anchor, params);
+        addMenuAnchor(this._anchor);
         this._menu = new PopupMenu.PopupMenu(this._anchor, 0.12, St.Side.TOP);
         this._menu.actor.add_style_class_name('pastego-menu');
         this._menu.actor.hide();
@@ -60,17 +56,8 @@ export class PasteMenu {
 
     open(x, y) {
         this._anchor.set_position(x, y);
-        this._menu.open(PopupAnimation.NONE);
-        const grab = this._manager._grab;
-        // Mutter 50 removed get_seat_state along with the X11 backend.
-        let grabbed = false;
-        if (grab && grab.get_seat_state)
-            grabbed = grab.get_seat_state() === Clutter.GrabState.ALL;
-        else if (grab && grab.is_revoked)
-            grabbed = !grab.is_revoked() && this._manager.activeMenu === this._menu;
-        else if (this._manager._grabHelper)
-            grabbed = this._manager.activeMenu === this._menu;
-        if (grabbed)
+        this._menu.open(NO_ANIMATION);
+        if (hasMenuGrab(this._manager, this._menu))
             return true;
         this.close();
         return false;
@@ -81,7 +68,7 @@ export class PasteMenu {
     }
 
     close() {
-        this._menu.close(PopupAnimation.NONE);
+        this._menu.close(NO_ANIMATION);
     }
 
     destroy() {

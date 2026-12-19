@@ -18,6 +18,7 @@ def method(_connection, _sender, _path, _interface, name, params, invocation):
         pad = ('active', 'Test Pad') if corner or two else ('disabled', '')
         invocation.return_value(GLib.Variant('(ssss)', ('active', 'Test Mouse', *pad)))
     elif name == 'Release':
+        Path('released').touch()
         invocation.return_value(None)
     else:
         invocation.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', name)

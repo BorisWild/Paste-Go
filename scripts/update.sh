@@ -16,7 +16,7 @@ if [[ ! -f $ext_dir/metadata.json ]]; then
 fi
 
 source "$project/scripts/lib/extension.sh"
-prepare_extension
+prepare_extension --update
 install_extension
 for file in "$project"/service/*.py; do
     if ! cmp -s "$file" "/usr/local/lib/pastego/${file##*/}"; then

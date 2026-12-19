@@ -2,7 +2,6 @@
   "uuid": "pastego@boriswild.github.io",
   "name": "PasteGo",
   "description": "Paste from the desktop clipboard with a long right click.",
-  "shell-version": ["46"],
   "session-modes": ["user", "unlock-dialog"],
   "settings-schema": "io.github.BorisWild.PasteGo",
   "url": "https://github.com/BorisWild/Paste-Go",
