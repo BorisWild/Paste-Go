@@ -32,7 +32,10 @@ PY
             grep -q 'function init()' "$dir/extension.js"
             grep -q 'function init()' "$dir/prefs.js"
             ;;
-        *) grep -q 'export default class PasteGo' "$dir/extension.js" ;;
+        Modern)
+            grep -q 'export default class PasteGo' "$dir/extension.js"
+            node "$project/tests/test_popup_menu.cjs" "$dir"
+            ;;
     esac
 done
 grep -q 'function buildPrefsWidget' "$out/Legacy/prefs.js"

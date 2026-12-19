@@ -2,10 +2,13 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {PopupAnimation} from 'resource:///org/gnome/shell/ui/boxpointer.js';
 
-export const NO_ANIMATION = PopupAnimation.NONE;
+// PopupMenu.open() and close() take an options object starting in Shell 51.
+export const NO_ANIMATION = Number.parseInt(Config.PACKAGE_VERSION, 10) >= 51
+    ? {animate: false} : PopupAnimation.NONE;
 
 export function verticalLayout() {
     return typeof Clutter.Orientation !== 'undefined' && 'orientation' in St.BoxLayout.prototype
