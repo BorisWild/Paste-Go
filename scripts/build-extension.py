@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -37,18 +38,22 @@ def build(profile, output):
         shutil.copytree(SOURCE / 'schemas', stage / 'schemas',
                         ignore=shutil.ignore_patterns('gschemas.compiled'))
         subprocess.run(['glib-compile-schemas', '--strict', stage / 'schemas'], check=True)
+        flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gtk+-3.0', 'gio-unix-2.0'], text=True)
+        subprocess.run(['gcc', '-O2', '-Wall', '-Werror', '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2',
+                        '-fPIE', '-pie', '-Wl,-z,relro,-z,now', '-o', stage / 'pastego-secret',
+                        ROOT / 'secret/main.c', *shlex.split(flags)], check=True)
         if profile == 'Modern':
             for path in SOURCE.glob('*.js'):
                 shutil.copyfile(path, stage / path.name)
         else:
-            shared = ['localization', 'ipc', 'status', 'keyring']
+            shared = ['localization', 'ipc', 'status']
             shell = combine('legacy/shell.js', shared + [
-                'compat', 'touchpad', 'passwordKeys', 'keyboard', 'menu', 'help', 'extension'])
+                'compat', 'touchpad', 'secret', 'keyboard', 'menu', 'help', 'extension'])
             if profile == 'Legacy':
                 info.pop('session-modes', None)
-                prefs = combine('legacy/prefs-gtk3.js', shared + ['passwordPrefs'])
+                prefs = combine('legacy/prefs-gtk3.js', shared)
             else:
-                prefs = combine('transitional/prefs-gtk4.js', shared + ['passwordPrefs', 'prefs'])
+                prefs = combine('transitional/prefs-gtk4.js', shared + ['prefs'])
             (stage / 'extension.js').write_text(shell)
             (stage / 'prefs.js').write_text(prefs)
         (stage / 'metadata.json').write_text(json.dumps(info, indent=2) + '\n')

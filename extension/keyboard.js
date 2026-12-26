@@ -1,5 +1,3 @@
-import {readPassword} from './keyring.js';
-import {passwordKeys} from './passwordKeys.js';
 import {createVirtualKeyboard, isX11} from './compat.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -57,7 +55,8 @@ function readSelectionText(selection, type, formats, cancellable, callback) {
 }
 
 export class Keyboard {
-    constructor(settings, canAct, translate) {
+    constructor(settings, canAct, translate, secret) {
+        this._secret = secret;
         this._settings = settings;
         this._canAct = canAct;
         this._translate = translate;
@@ -194,58 +193,54 @@ export class Keyboard {
             !(global.get_pointer()[2] & (OTHER_MODIFIERS | Clutter.ModifierType.LOCK_MASK));
     }
 
-    async _typePassword(action) {
-        action.reading = true;
-        action.layout = (getInputSourceManager().currentSource || {}).id;
-        const fail = message => {
-            if (this._action !== action)
-                return;
-            this.cancel();
-            Main.notify('PasteGo', this._translate(message));
-        };
-        const unavailable = 'Could not access GNOME Keyring';
-        this._later(action, 2500, () => fail(unavailable));
-        try {
-            const text = await readPassword(action.cancellable);
-            if (this._action !== action)
-                return;
-            if (!text) {
-                fail(unavailable);
-                return;
-            }
-            const sequence = passwordKeys(text, action.layout);
-            if (!sequence || !this._passwordReady(action)) {
-                fail('Check the keyboard layout, Caps Lock and modifier keys.');
-                return;
-            }
-            this._typeNext(action, sequence, 0);
-        } catch {
-            fail(unavailable);
-        }
+    get typingPassword() {
+        return Boolean(this._action && this._action.sudo);
     }
 
-    _typeNext(action, sequence, index) {
-        if (!this._passwordReady(action)) {
+    _typePassword(action) {
+        action.reading = true;
+        action.layout = (getInputSourceManager().currentSource || {}).id;
+        const invalid = () => {
             this.cancel();
-            return;
-        }
-        // Physical key codes never go through the shortcut logger.
-        try {
-            this._press(sequence[index], 'notify_key');
-        } catch {
+            Main.notify('PasteGo', this._translate('Check the keyboard layout, Caps Lock and modifier keys.'));
+        };
+        if (!this._passwordReady(action) || !this._secret.begin(action.layout, valid => {
+            if (this._action !== action)
+                return;
+            if (valid)
+                this._typeNext(action);
+            else
+                invalid();
+        }))
+            invalid();
+    }
+
+    _typeNext(action) {
+        if (!this._passwordReady(action) || !this._secret.next(keys => {
+            if (this._action !== action)
+                return;
+            if (!this._passwordReady(action)) {
+                this.cancel();
+                return;
+            }
+            if (!keys) {
+                this._later(action, this._settings.get_uint('paste-to-enter-delay'), () => {
+                    if (this._passwordReady(action) && this._secret.available)
+                        this._sendFollowUp(action);
+                    else
+                        this.cancel();
+                });
+                return;
+            }
+            try {
+                this._press(keys, 'notify_key');
+            } catch {
+                this.cancel();
+                return;
+            }
+            this._later(action, 12, () => this._typeNext(action));
+        }))
             this.cancel();
-            return;
-        }
-        if (index + 1 < sequence.length) {
-            this._later(action, 12, () => this._typeNext(action, sequence, index + 1));
-        } else {
-            this._later(action, this._settings.get_uint('paste-to-enter-delay'), () => {
-                if (this._passwordReady(action))
-                    this._sendFollowUp(action);
-                else
-                    this.cancel();
-            });
-        }
     }
 
     _paste(action) {
@@ -329,6 +324,8 @@ export class Keyboard {
         this._action = null;
         this._clearTimer(action);
         action.cancellable.cancel();
+        if (action.sudo)
+            this._secret.cancel();
         action.window.disconnect(action.closed);
         global.display.disconnect(action.focus);
         if (action.selection)

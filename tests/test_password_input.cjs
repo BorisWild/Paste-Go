@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
-const source = ['passwordKeys.js', 'keyboard.js']
+const source = ['keyboard.js']
     .map(file => readFileSync(join(process.argv[2], file), 'utf8'))
     .join('\n')
     .replace(/^import .*;$/gm, '')
@@ -27,8 +27,10 @@ function start() {
     modifiers = 0;
     const keys = [];
     const action = {layout: 'us', window};
+    const sequence = [[42, 16], [44], null];
     const keyboard = Object.assign(Object.create(Keyboard.prototype), {
         _action: action,
+        _secret: {available: true, next(done) { done(sequence.shift()); return true; }},
         _canAct: () => true,
         _device: {notify_key: (_, code, state) => keys.push([code, state])},
         _settings: {get_uint: () => 200},
@@ -36,7 +38,7 @@ function start() {
         _sendFollowUp: () => keys.push('Enter'),
         cancel: () => { keyboard._action = null; },
     });
-    keyboard._typeNext(action, [[42, 16], [44]], 0);
+    keyboard._typeNext(action);
     assert.deepEqual(keys, [[42, 1], [16, 1], [16, 0], [42, 0]]);
     return {keyboard, keys};
 }
@@ -49,8 +51,10 @@ for (const interrupt of [
 ]) {
     for (const beforeEnter of [false, true]) {
         const {keyboard, keys} = start();
-        if (beforeEnter)
+        if (beforeEnter) {
             keyboard.next();
+            keyboard.next();
+        }
         const count = keys.length;
         interrupt();
         keyboard.next();

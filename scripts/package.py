@@ -8,7 +8,7 @@ output = root / 'dist' / 'Paste-Go-Ubuntu.zip'
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, 'w', ZIP_DEFLATED) as bundle:
     for name in ('LICENSE', 'README.md', 'README.ru.md', 'assets', 'compatibility',
-                 'extension', 'scripts', 'service', 'systemd', 'tests'):
+                 'extension', 'secret', 'scripts', 'service', 'systemd', 'tests'):
         source = root / name
         for path in sorted(source.rglob('*')) if source.is_dir() else [source]:
             if (path.is_file() and not path.is_symlink() and '__pycache__' not in path.parts

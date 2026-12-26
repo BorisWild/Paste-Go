@@ -32,11 +32,13 @@ Use **Paste** or **Chat Paste** for screenshots and other images in apps that su
 
 ### sudo password
 
-Enter your password in **Settings → sudo** and click **Save**. GNOME Keyring keeps it across logins. The field opens blank. Save a new password to replace it or click **Delete** to remove the entry and menu item.
+Enable Paste-Go and choose **Set sudo password** from its top bar menu. Type the password manually and click **Save**. Use the same menu to change or delete it. Cancelling a change keeps the previous password. The masked field accepts up to 1024 characters from a single standard US or Russian layout. Copy and paste are disabled in this field.
 
-**Sudo paste ↵** appears in all windows when the saved entry is available. Selecting it types the password immediately. Use it only at a password prompt. Paste-Go cannot detect a sudo prompt. Typing a password at a command prompt may expose it in shell history.
+**Sudo paste ↵** types the password immediately into the selected window and presses Enter after the configured delay. Check that the application is prompting for a password. A shell command line can record the password in history. Select the matching layout, turn off Caps Lock, release modifiers and keep the intended field focused.
 
-Paste-Go types the password with the virtual keyboard, leaves the clipboard unchanged and presses Enter after the configured delay. Select a standard US or Russian layout that covers every character, turn off Caps Lock and release modifier keys. Keep the same window and field focused during typing.
+A separate process, `pastego-secret`, keeps the password in RAM locked against swapping and excluded from dumps. The extension requests one keystroke at a time through private pipes. Screen lock, logout, disabling Paste-Go, a broken pipe and normal sleep or hibernation through logind clear the password. Set it again afterwards. Ordinary menu actions remain available if memory protection fails.
+
+Other X11 applications may intercept keystrokes. A compromised GNOME Shell or keystroke recipient can reconstruct the password during input. Privileged access, forced hibernation bypassing logind and expiry of the system sleep delay remain risks.
 
 **Copy. Paste. Go.**
 
@@ -96,7 +98,7 @@ Check whether the extension and the input service are running.
 ./scripts/status.sh
 ```
 
-The uninstaller leaves GNOME Keyring entries intact. To remove the saved password, click **Settings → sudo → Delete** before uninstalling Paste & Go.
+Uninstall Paste-Go.
 
 ```bash
 ./scripts/uninstall.sh
@@ -142,13 +144,14 @@ A single-touch pad exposed only as a PS/2 mouse keeps its normal system behaviou
 
 ## Tests
 
+The installer builds `pastego-secret` locally using `gcc`, `pkg-config` and `libgtk-3-dev`. Extension ZIPs depend on the build machine’s architecture and system libraries.
+
 Run `python3 scripts/build-extension.py --all` for all three extension archives or `python3 scripts/build-extension.py --profile Modern` for one profile. The files in `dist/` are `pastego-legacy.zip`, `pastego-transitional.zip` and `pastego-modern.zip`. Run `python3 scripts/package.py` for `Paste-Go-Ubuntu.zip`, which includes the installer and Input Service sources.
 
 ```bash
 /usr/bin/python3 -m unittest discover -s tests -v
 bash tests/test_bundles.sh
 gjs -m tests/test_touchpad_mode.js
-gjs -m tests/test_password_keys.js
 glib-compile-schemas --strict --dry-run extension/schemas
 systemd-analyze verify systemd/pastego.service
 udevadm verify systemd/71-pastego.rules

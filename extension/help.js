@@ -51,7 +51,7 @@ export function createHelpDialog(translate, version) {
 
     body.add_child(wrappedLabel(translate('Copy uses the system text selection, which may come from another window.')));
     body.add_child(wrappedLabel(translate('Use the Terminal options in terminal windows. Chat Paste pastes and sends messages in apps that support Ctrl+Enter.')));
-    body.add_child(wrappedLabel(translate('Save your sudo password in Settings. Use only at a password prompt.')));
+    body.add_child(wrappedLabel(translate('Set your sudo password from the top bar menu. Use only at a password prompt.')));
     //body.add_child(wrappedLabel(translate('Delay after paste sets the wait before Enter or Ctrl+Enter.')));
     body.add_child(wrappedLabel(translate('Use Paste or Chat Paste for images. The destination app must support pasting images.')));
 

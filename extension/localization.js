@@ -43,20 +43,16 @@ const RUSSIAN = {
     'Log mouse gestures and paste diagnostics to the journal.':
         'Записывать в журнал события мыши и диагностику вставки.',
 
-    'sudo password': 'Пароль sudo',
-    'Show password': 'Показать пароль',
-    'Hide password': 'Скрыть пароль',
-    'Save': 'Сохранить',
-    'Delete': 'Удалить',
-    'Password saved': 'Пароль сохранён',
-    'No password saved': 'Пароль не сохранён',
-    'Could not access GNOME Keyring': 'Нет доступа к связке ключей GNOME',
+    'Set sudo password': 'Задать пароль sudo',
+    'Change sudo password': 'Изменить пароль sudo',
+    'Delete sudo password': 'Удалить пароль sudo',
+    'Password protection unavailable.': 'Защищённое хранение пароля недоступно.',
     'Sudo paste': 'Вставить sudo',
     'Check the keyboard layout, Caps Lock and modifier keys.':
         'Проверьте раскладку, Caps Lock и клавиши-модификаторы.',
     'Password, then Enter': 'Пароль → Enter',
-    'Save your sudo password in Settings. Use only at a password prompt.':
-        'Сохраните пароль sudo в настройках. Используйте вставку только при запросе пароля.',
+    'Set your sudo password from the top bar menu. Use only at a password prompt.':
+        'Задайте пароль sudo через меню на верхней панели. Используйте вставку только при запросе пароля.',
     'Copy': 'Копировать',
     'Could not update the clipboard.': 'Не удалось обновить буфер обмена.',
     'No selected text available.': 'Нет доступного выделенного текста.',

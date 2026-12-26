@@ -37,6 +37,7 @@ cases = [
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'text'),
     ('Terminal Paste', ['Ctrl+Shift+v', 'Return'], 'text'),
     ('Sudo paste', ['Return'], 'password'),
+    ('Sudo paste', ['Return'], 'password'),
     ('Paste', ['Ctrl+v'], 'image'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'image'),
     ('Sudo paste', ['Return'], 'russian'),
@@ -84,8 +85,6 @@ def start():
     if cases[0][2] == 'image' and not clipboard.wait_is_image_available():
         clipboard.set_image(image)
     if cases[0][2] == 'russian':
-        subprocess.run(['gjs', '-m', str(Path(__file__).with_name('keyring.js')), 'ru'],
-                       env=dict(os.environ, PASTEGO_PRIVATE_TEST='1'), check=True)
         subprocess.run(['gsettings', 'set', 'org.gnome.desktop.input-sources', 'sources',
                         "[('xkb', 'ru')]"], check=True)
         GLib.timeout_add(700, send_action)

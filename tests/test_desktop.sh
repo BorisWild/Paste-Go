@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 export GNOME_SHELL_SESSION_MODE=user LC_ALL=C HOME=$work XDG_RUNTIME_DIR=$work/run XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
-unset DISPLAY WAYLAND_DISPLAY XAUTHORITY GNOME_KEYRING_CONTROL
+unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME/Desktop"
 /usr/bin/python3 -B "$project/scripts/build-extension.py" --profile Modern --output "$work"
 [[ $(gnome-shell --version) =~ ^GNOME\ Shell\ ([0-9]+)(\.|$) && ${BASH_REMATCH[1]} == "$target" ]] ||
@@ -42,8 +42,8 @@ esac
     uuid=$1
     test_session=$3
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
-    printf test | gnome-keyring-daemon --unlock --components=secrets
-    PASTEGO_PRIVATE_TEST=1 gjs -m "$2/tests/keyring.js"
+    /usr/bin/python3 -B "$2/tests/mock_logind.py" &
+    login_mock=$!
     gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"us\")]"
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
@@ -63,7 +63,7 @@ esac
         gnome-shell --wayland --headless --virtual-monitor 1280x800 >shell.log 2>&1 &
     fi
     pid=$!
-    trap "kill $pid $service 2>/dev/null || true" EXIT
+    trap "kill $pid $service $login_mock 2>/dev/null || true" EXIT
     wait_status() {
         for attempt in {1..15}; do
             sleep 1
@@ -107,6 +107,7 @@ esac
     printf lock >action
     wait_status disabled
     wait_release lock
+    test -f inhibitor-released
     printf unlock >action
     wait_status "Test Pad"
     rm -f released
@@ -114,6 +115,8 @@ esac
     wait_release disable
     gnome-extensions enable "$uuid"
     wait_status "Test Pad"
+    gjs -m "$2/tests/secret_shutdown.js" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/pastego-secret"
+    /usr/bin/python3 -B "$2/tests/secret_process.py" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/pastego-secret"
     kill "$service"
     wait_status unavailable
 ' _ "$uuid" "$project" "$test_session"
