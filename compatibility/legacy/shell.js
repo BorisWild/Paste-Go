@@ -8,6 +8,7 @@ const ExtensionUtils = imports.misc.extensionUtils;
 
 class Extension {
     constructor() {
+        this.path = ExtensionUtils.getCurrentExtension().path;
         this.metadata = ExtensionUtils.getCurrentExtension().metadata;
         this.uuid = this.metadata.uuid;
     }

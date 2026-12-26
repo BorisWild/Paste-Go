@@ -50,7 +50,7 @@ class Profiles(unittest.TestCase):
             version.assert_not_called()
 
     def test_packages(self):
-        base = ['acl', 'kmod', 'gjs', 'python3-evdev', 'python3-gi', 'gir1.2-gudev-1.0', 'libglib2.0-bin']
+        base = ['acl', 'kmod', 'gjs', 'python3-evdev', 'python3-gi', 'gir1.2-gudev-1.0', 'gcc', 'pkg-config', 'libgtk-3-dev', 'libglib2.0-bin']
         self.assertEqual(profiles.get_distribution_dependencies('ubuntu', 'Legacy'),
                          base + ['gir1.2-gtk-3.0'])
         for name in ('Transitional', 'Modern'):

@@ -55,7 +55,8 @@ function readSelectionText(selection, type, formats, cancellable, callback) {
 }
 
 export class Keyboard {
-    constructor(settings, canAct, translate) {
+    constructor(settings, canAct, translate, secret) {
+        this._secret = secret;
         this._settings = settings;
         this._canAct = canAct;
         this._translate = translate;
@@ -63,20 +64,24 @@ export class Keyboard {
         this._device = createVirtualKeyboard();
     }
 
-    start(window, {copy = false, terminal = false, afterPaste = null}) {
+    start(window, {sudo = false, copy = false, terminal = false, afterPaste = null}) {
         this.cancel();
         if (!window || !window.get_compositor_private() || !this._canAct()) {
             this._debug('Action skipped: target window or input service unavailable');
             return;
         }
-        const action = {window, terminal, afterPaste, cancellable: new Gio.Cancellable()};
+        const action = {window, sudo, terminal, afterPaste, cancellable: new Gio.Cancellable()};
         this._action = action;
         action.closed = window.connect('unmanaged', () => this.cancel('target window closed'));
         action.focus = global.display.connect('notify::focus-window', () => {
             const focused = global.display.get_focus_window();
-            if (focused !== window && (focused || action.pasted))
+            if (focused !== window && (focused || action.pasted || action.reading))
                 this.cancel('target window lost focus');
         });
+        if (sudo) {
+            this._later(action, 0, () => this._restoreFocus(action));
+            return;
+        }
         action.selection = this._selection.connect('owner-changed', (_selection, type) => {
             if (type === CLIPBOARD || (copy && type === PRIMARY))
                 this.cancel('selection owner changed');
@@ -156,13 +161,16 @@ export class Keyboard {
             this.cancel('target window cannot receive focus');
             return;
         }
-        if (current !== action.window)
+        if (!action.sudo && current !== action.window)
             action.window.activate(global.display.get_current_time_roundtrip());
         const deadline = GLib.get_monotonic_time() + 250000;
         const verify = () => {
-            if (this._focused(action))
-                this._paste(action);
-            else if (this._canAct() && Main.modalCount === 0 && GLib.get_monotonic_time() < deadline)
+            if (this._focused(action)) {
+                if (action.sudo)
+                    this._typePassword(action);
+                else
+                    this._paste(action);
+            } else if (this._canAct() && Main.modalCount === 0 && GLib.get_monotonic_time() < deadline)
                 this._later(action, 15, verify);
             else
                 this.cancel('target window did not regain keyboard focus');
@@ -176,6 +184,63 @@ export class Keyboard {
             (!keyFocus || keyFocus === global.stage) &&
             global.display.get_focus_window() === action.window &&
             Boolean(action.window.get_compositor_private());
+    }
+
+    _passwordReady(action) {
+        const source = getInputSourceManager().currentSource;
+        return this._focused(action) && source && source.type === 'xkb' &&
+            source.id === action.layout &&
+            !(global.get_pointer()[2] & (OTHER_MODIFIERS | Clutter.ModifierType.LOCK_MASK));
+    }
+
+    get typingPassword() {
+        return Boolean(this._action && this._action.sudo);
+    }
+
+    _typePassword(action) {
+        action.reading = true;
+        action.layout = (getInputSourceManager().currentSource || {}).id;
+        const invalid = () => {
+            this.cancel();
+            Main.notify('PasteGo', this._translate('Check the keyboard layout, Caps Lock and modifier keys.'));
+        };
+        if (!this._passwordReady(action) || !this._secret.begin(action.layout, valid => {
+            if (this._action !== action)
+                return;
+            if (valid)
+                this._typeNext(action);
+            else
+                invalid();
+        }))
+            invalid();
+    }
+
+    _typeNext(action) {
+        if (!this._passwordReady(action) || !this._secret.next(keys => {
+            if (this._action !== action)
+                return;
+            if (!this._passwordReady(action)) {
+                this.cancel();
+                return;
+            }
+            if (!keys) {
+                this._later(action, this._settings.get_uint('paste-to-enter-delay'), () => {
+                    if (this._passwordReady(action) && this._secret.available)
+                        this._sendFollowUp(action);
+                    else
+                        this.cancel();
+                });
+                return;
+            }
+            try {
+                this._press(keys, 'notify_key');
+            } catch {
+                this.cancel();
+                return;
+            }
+            this._later(action, 12, () => this._typeNext(action));
+        }))
+            this.cancel();
     }
 
     _paste(action) {
@@ -210,18 +275,22 @@ export class Keyboard {
             this._debug(`Shortcut ${shortcut} skipped: modifiers held (0x${modifiers.toString(16)})`);
             return false;
         }
+        this._press(keyvals, 'notify_keyval');
+        this._debug(`Shortcut ${shortcut} sent to the virtual keyboard`);
+        return true;
+    }
+
+    _press(keyvals, method) {
         const pressed = [];
         try {
             for (const key of keyvals) {
-                this._device.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
+                this._device[method](GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
                 pressed.push(key);
             }
         } finally {
             for (const key of pressed.reverse())
-                this._device.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
+                this._device[method](GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
         }
-        this._debug(`Shortcut ${shortcut} sent to the virtual keyboard`);
-        return true;
     }
 
     _later(action, milliseconds, callback) {
@@ -255,9 +324,12 @@ export class Keyboard {
         this._action = null;
         this._clearTimer(action);
         action.cancellable.cancel();
+        if (action.sudo)
+            this._secret.cancel();
         action.window.disconnect(action.closed);
         global.display.disconnect(action.focus);
-        this._selection.disconnect(action.selection);
+        if (action.selection)
+            this._selection.disconnect(action.selection);
     }
 
     destroy() {

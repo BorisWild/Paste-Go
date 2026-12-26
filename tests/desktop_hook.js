@@ -1,4 +1,6 @@
         // Test archive only. Drive the real menu and virtual keyboard on a private display.
+        let editorStage = 0;
+        let previousPastes = 0;
         let copying = false;
         let lastState = null;
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
@@ -27,6 +29,41 @@
                 return GLib.SOURCE_CONTINUE;
             }
             const focused = global.display.get_focus_window();
+            if (label === 'Sudo paste') {
+                if (editorStage === 0) {
+                    const item = this._secret.available ? this._changePassword : this._setPassword;
+                    if (!item.visible || this._secret.available !== (previousPastes > 0))
+                        throw new Error('Unexpected password menu state');
+                    item.activate(null);
+                    editorStage = 1;
+                    return GLib.SOURCE_CONTINUE;
+                }
+                if (editorStage === 1) {
+                    const editor = global.get_window_actors().map(actor => actor.meta_window)
+                        .find(window => window && window.get_title() === 'sudo password');
+                    if (editor && editor !== focused)
+                        Main.activateWindow(editor, global.get_current_time());
+                    else if (editor) {
+                        // Test strings from paste_smoke.py, driven through the native editor.
+                        if (previousPastes === 1) {
+                            // Discard the replacement, then paste the original again.
+                            this._keyboard._press([30], 'notify_key');
+                            this._keyboard._press([1], 'notify_key');
+                            editorStage = 2;
+                            return GLib.SOURCE_CONTINUE;
+                        }
+                        const codes = previousPastes === 2
+                            ? [[42, 49], [18], [17], [8], [42, 2]]
+                            : [[42, 20], [18], [6], [20], [42, 2], [42, 3], [42, 4], [42, 12], [42, 13]];
+                        for (const keys of [...codes, [28]])
+                            this._keyboard._press(keys, 'notify_key');
+                        editorStage = 2;
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                }
+                if (!this._secret.available)
+                    return GLib.SOURCE_CONTINUE;
+            }
             const title = 'PasteGo isolated input test';
             const target = global.get_window_actors().map(actor => actor.meta_window)
                 .find(window => window && window.get_title() === title);
@@ -55,6 +92,11 @@
                 return GLib.SOURCE_CONTINUE;
             this._gesture();
             if (this._menu.isOpen && this._target === focused) {
+                if (!this._menu._items.get(label).visible)
+                    throw new Error('Missing menu item');
+                if (label === 'Sudo paste')
+                    previousPastes++;
+                editorStage = 0;
                 copying = label === 'Copy';
                 if (!copying)
                     GLib.unlink(path);

@@ -11,6 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {SessionSecret} from './secret.js';
 import {createHelpDialog} from './help.js';
 import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, InputService} from './ipc.js';
 import {Keyboard} from './keyboard.js';
@@ -41,7 +42,12 @@ export default class PasteGo extends Extension {
         this._inputStatus.export(Gio.DBus.session, INPUT_STATUS_PATH);
         this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', [this._state, this._mouse]));
         this._help = null;
-        this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate);
+        this._secret = new SessionSecret(GLib.build_filenamev([this.path, 'pastego-secret']), () => {
+            this._syncPasswordMenu();
+            if (!this._secret.available && this._keyboard.typingPassword)
+                this._keyboard.cancel();
+        }, () => Main.notify('PasteGo', this._translate('Password protection unavailable.')));
+        this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate, this._secret);
         this._menu = new PasteMenu(this._translate, action => this._runMenuAction(action));
         this._indicator = new PanelMenu.Button(0.5, 'Paste&Go');
         const indicatorIcon = new St.Widget({
@@ -66,6 +72,25 @@ export default class PasteGo extends Extension {
         });
         this._indicator.menu.addMenuItem(this._toggle);
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._setPassword = this._indicator.menu.addAction('', () => {
+            if (this._canCapture() && !this._secret.available)
+                this._editPassword();
+        });
+        this._changePassword = this._indicator.menu.addAction('', () => {
+            if (this._canCapture() && this._secret.available)
+                this._editPassword();
+        });
+        this._deletePassword = this._indicator.menu.addAction('', () => this._secret.clear());
+        for (const item of [this._setPassword, this._changePassword, this._deletePassword]) {
+            const icon = item === this._deletePassword ? 'edit-delete-symbolic' : 'dialog-password-symbolic';
+            item.insert_child_below(new St.Icon({icon_name: icon, style_class: 'popup-menu-icon'}), item.label);
+        }
+        this._secretSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this._indicator.menu.addMenuItem(this._secretSeparator);
+        this._indicator.menu.connect('open-state-changed', (_menu, open) => {
+            if (!open)
+                this._syncPasswordMenu();
+        });
         this._settingsItem = this._indicator.menu.addAction(this._translate('Settings'), () => this.openPreferences());
         this._helpItem = this._indicator.menu.addAction(this._translate('Help'), () => this._openHelp());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
@@ -120,8 +145,10 @@ export default class PasteGo extends Extension {
         this._disabledDot.visible = !enabled;
         if (!this._indicator.visible)
             this._help && this._help.close();
+        this._syncPasswordMenu();
         this._toggle.setToggleState(this._armed && this._settings.get_boolean('enabled'));
         if (!enabled) {
+            this._secret.clear();
             this._cancelInteraction();
             this._ipc.setCapture(null);
             return;
@@ -171,6 +198,7 @@ export default class PasteGo extends Extension {
 
     _updateLanguage() {
         this._menu.updateLabels();
+        this._syncPasswordMenu();
         this._settingsItem.label.text = this._translate('Settings');
         this._helpItem.label.text = this._translate('Help');
     }
@@ -195,6 +223,7 @@ export default class PasteGo extends Extension {
             return;
 
         this._target = target;
+        this._menu.setPasswordAvailable(this._secret.available && !this._secret.busy);
         if (!this._menu.open(x, y)) {
             this._target = null;
             if (this._settings.get_boolean('debug-logging'))
@@ -202,11 +231,31 @@ export default class PasteGo extends Extension {
         }
     }
 
+    _syncPasswordMenu() {
+        if (this._indicator.menu.isOpen)
+            return;
+        const enabled = this._canCapture();
+        const available = this._secret.available;
+        this._setPassword.label.text = this._translate('Set sudo password');
+        this._changePassword.label.text = this._translate('Change sudo password');
+        this._deletePassword.label.text = this._translate('Delete sudo password');
+        this._setPassword.visible = enabled && !available && !this._secret.busy;
+        this._changePassword.visible = enabled && available;
+        this._deletePassword.visible = enabled && available;
+        this._secretSeparator.visible = enabled && (available || !this._secret.busy);
+    }
+
+    _editPassword() {
+        this._cancelInteraction();
+        this._secret.edit(this._settings.get_string('interface-language') === 'ru');
+    }
+
     _runMenuAction(action) {
         const target = this._target;
+        if (!target || !this._canAct() || (action.sudo && !this._secret.available))
+            return;
         this._target = null;
-        if (target)
-            this._keyboard.start(target, action);
+        this._keyboard.start(target, action);
     }
 
     _openHelp() {
@@ -231,6 +280,7 @@ export default class PasteGo extends Extension {
     }
 
     disable() {
+        this._secret.destroy();
         this._ipc.destroy();
         this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', ['unavailable', '']));
         this._inputStatus.flush();
@@ -239,6 +289,7 @@ export default class PasteGo extends Extension {
         this._cancelInteraction();
         this._help && this._help.close();
         this._indicator.destroy();
+        this._secret = this._setPassword = this._changePassword = this._deletePassword = this._secretSeparator = null;
         this._menu.destroy();
         this._keyboard.destroy();
         this._ipc = this._indicator = this._menu = this._keyboard = this._touchpad = this._settings = null;

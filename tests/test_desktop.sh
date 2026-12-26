@@ -42,6 +42,9 @@ esac
     uuid=$1
     test_session=$3
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+    /usr/bin/python3 -B "$2/tests/mock_logind.py" &
+    login_mock=$!
+    gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"us\")]"
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
     gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/schemas" set io.github.BorisWild.PasteGo debug-logging true
@@ -60,7 +63,7 @@ esac
         gnome-shell --wayland --headless --virtual-monitor 1280x800 >shell.log 2>&1 &
     fi
     pid=$!
-    trap "kill $pid $service 2>/dev/null || true" EXIT
+    trap "kill $pid $service $login_mock 2>/dev/null || true" EXIT
     wait_status() {
         for attempt in {1..15}; do
             sleep 1
@@ -89,6 +92,10 @@ esac
         export GDK_BACKEND=x11
     fi
     /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
+    if grep -Fq -e "Te5t!@#_+" -e "New7!" shell.log; then
+        echo "Test password in Shell log" >&2
+        exit 1
+    fi
     wait_release() {
         for attempt in {1..50}; do
             [[ -f released ]] && break
@@ -100,6 +107,7 @@ esac
     printf lock >action
     wait_status disabled
     wait_release lock
+    test -f inhibitor-released
     printf unlock >action
     wait_status "Test Pad"
     rm -f released
@@ -107,6 +115,8 @@ esac
     wait_release disable
     gnome-extensions enable "$uuid"
     wait_status "Test Pad"
+    gjs -m "$2/tests/secret_shutdown.js" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/pastego-secret"
+    /usr/bin/python3 -B "$2/tests/secret_process.py" "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/pastego-secret"
     kill "$service"
     wait_status unavailable
 ' _ "$uuid" "$project" "$test_session"

@@ -35,8 +35,11 @@ cases = [
     ('Paste & Enter', ['Ctrl+v', 'Return'], 'text'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'text'),
     ('Terminal Paste', ['Ctrl+Shift+v', 'Return'], 'text'),
+    ('Sudo paste', ['Return'], 'password'),
+    ('Sudo paste', ['Return'], 'password'),
     ('Paste', ['Ctrl+v'], 'image'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'image'),
+    ('Sudo paste', ['Return'], 'replacement'),
 ]
 image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 3, 2)
 image.fill(0x235678ff)
@@ -89,8 +92,12 @@ def check():
     label, expected, kind = cases.pop(0)
     buffer = view.get_buffer()
     text = buffer.get_text(*buffer.get_bounds(), False)
-    print(label, pressed, repr(text), flush=True)
-    if kind == 'image':
+    print(label, pressed, f'{len(text)} characters', flush=True)
+    if kind == 'password':
+        valid = text == 'Te5t!@#_+' and clipboard.wait_for_text() == sample
+    elif kind == 'replacement':
+        valid = text == 'New7!' and clipboard.wait_is_image_available()
+    elif kind == 'image':
         pasted = buffer.get_start_iter().get_pixbuf()
         valid = pasted and pasted.get_width() == 3 and pasted.get_height() == 2 and \
             pasted.get_pixels()[:3] == image.get_pixels()[:3]
@@ -98,7 +105,7 @@ def check():
     else:
         valid = text == sample
     if pressed != expected or not valid or not window.is_active():
-        print(f"Paste check: {label} expected {expected}, got {pressed}, text={text!r}", flush=True)
+        print(f"Paste check: {label} expected {expected}, got {pressed}, length={len(text)}", flush=True)
         Gtk.main_quit()
         return False
     pressed.clear()

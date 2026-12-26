@@ -4,6 +4,8 @@ set -euo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
+gcc -Wall -Werror -O2 "$project/tests/test_secret.c" -o "$out/test-secret" $(pkg-config --cflags --libs glib-2.0)
+XDG_RUNTIME_DIR="$out" "$out/test-secret"
 /usr/bin/python3 -B "$project/scripts/build-extension.py" --all --output "$out"
 for profile in Legacy Transitional Modern; do
     dir=$out/$profile
@@ -22,6 +24,7 @@ assert (Path(bundle) / 'compat.js').is_file() == (profile == 'Modern')
 assert 'isolated input test' not in (Path(bundle) / 'extension.js').read_text()
 PY
     test -f "$dir/schemas/gschemas.compiled"
+    test -x "$dir/pastego-secret"
     gsettings --schemadir "$dir/schemas" list-keys io.github.BorisWild.PasteGo | grep -Fx 'touchpad-corner'
     for file in "$dir"/*.js; do
         node --input-type=module --check < "$file"
@@ -35,6 +38,7 @@ PY
         Modern)
             grep -q 'export default class PasteGo' "$dir/extension.js"
             node "$project/tests/test_popup_menu.cjs" "$dir"
+            node "$project/tests/test_password_input.cjs" "$dir"
             ;;
     esac
 done
