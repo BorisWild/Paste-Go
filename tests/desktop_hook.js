@@ -52,9 +52,9 @@
                             editorStage = 2;
                             return GLib.SOURCE_CONTINUE;
                         }
-                        const ru = previousPastes === 2;
-                        const codes = ru ? [[42, 41], [39], [4], [42, 4], [42, 53], [42, 43]] :
-                            [[42, 20], [18], [6], [20], [42, 2], [42, 3], [42, 4], [42, 12], [42, 13]];
+                        const codes = previousPastes === 2
+                            ? [[42, 49], [18], [17], [8], [42, 2]]
+                            : [[42, 20], [18], [6], [20], [42, 2], [42, 3], [42, 4], [42, 12], [42, 13]];
                         for (const keys of [...codes, [28]])
                             this._keyboard._press(keys, 'notify_key');
                         editorStage = 2;

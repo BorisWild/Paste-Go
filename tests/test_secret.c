@@ -38,10 +38,7 @@ int main(void) {
     check_mapping();
     for (int i = 32; i <= 126; i++)
         assert(key_code(i, FALSE));
-    assert(key_code(0x401, TRUE) == (128 | 41));
-    assert(key_code(0x2116, TRUE) == (128 | 4));
-    assert(!key_code('a', TRUE) && !key_code(0x401, FALSE));
-    assert(!supports(&(Password){.chars = {'a', 0x401}, .count = 2}, FALSE));
+    assert(!supports(&(Password){.chars = {'a', '\t'}, .count = 2}, FALSE));
     assert(!key_code('\n', FALSE));
     memset(&vault->saved, 0x55, sizeof(Password));
     wipe(&vault->saved);

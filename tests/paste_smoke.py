@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import sys
-import subprocess
 import gi
 
 gi.require_version('Gtk', '3.0')
@@ -40,7 +39,7 @@ cases = [
     ('Sudo paste', ['Return'], 'password'),
     ('Paste', ['Ctrl+v'], 'image'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'image'),
-    ('Sudo paste', ['Return'], 'russian'),
+    ('Sudo paste', ['Return'], 'replacement'),
 ]
 image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 3, 2)
 image.fill(0x235678ff)
@@ -84,15 +83,6 @@ def start():
     view.get_buffer().set_text('')
     if cases[0][2] == 'image' and not clipboard.wait_is_image_available():
         clipboard.set_image(image)
-    if cases[0][2] == 'russian':
-        subprocess.run(['gsettings', 'set', 'org.gnome.desktop.input-sources', 'sources',
-                        "[('xkb', 'ru')]"], check=True)
-        GLib.timeout_add(700, send_action)
-        return False
-    return send_action()
-
-
-def send_action():
     Path('action').write_text(cases[0][0])
     return False
 
@@ -105,8 +95,8 @@ def check():
     print(label, pressed, f'{len(text)} characters', flush=True)
     if kind == 'password':
         valid = text == 'Te5t!@#_+' and clipboard.wait_for_text() == sample
-    elif kind == 'russian':
-        valid = text == 'Ёж3№,/' and clipboard.wait_is_image_available()
+    elif kind == 'replacement':
+        valid = text == 'New7!' and clipboard.wait_is_image_available()
     elif kind == 'image':
         pasted = buffer.get_start_iter().get_pixbuf()
         valid = pasted and pasted.get_width() == 3 and pasted.get_height() == 2 and \

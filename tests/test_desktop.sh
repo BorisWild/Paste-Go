@@ -92,7 +92,7 @@ esac
         export GDK_BACKEND=x11
     fi
     /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
-    if grep -Fq -e "Te5t!@#_+" -e "Ёж3№,/" shell.log; then
+    if grep -Fq -e "Te5t!@#_+" -e "New7!" shell.log; then
         echo "Test password in Shell log" >&2
         exit 1
     fi
