@@ -6,6 +6,7 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {listDevices} from './ipc.js';
 import {watchStatus} from './status.js';
+import {passwordControls} from './passwordPrefs.js';
 import {createTranslator, INTERFACE_LANGUAGES} from './localization.js';
 
 export default class PasteGoPreferences extends ExtensionPreferences {
@@ -28,6 +29,10 @@ export default class PasteGoPreferences extends ExtensionPreferences {
         page.add(mouse);
         page.add(pad);
         page.add(paste);
+        const sudo = new Adw.PreferencesGroup({title: 'sudo'});
+        page.add(sudo);
+        const password = passwordControls(settings, translate);
+        sudo.add(password.box);
         page.add(service);
 
         const languageRow = localize(new Adw.ComboRow({
@@ -62,6 +67,7 @@ export default class PasteGoPreferences extends ExtensionPreferences {
         });
         window.connect('close-request', () => {
             stopStatus();
+            password.stop();
             return false;
         });
         localize(this._switch(service, settings, 'autostart'), 'Autostart',

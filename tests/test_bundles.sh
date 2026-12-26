@@ -35,6 +35,7 @@ PY
         Modern)
             grep -q 'export default class PasteGo' "$dir/extension.js"
             node "$project/tests/test_popup_menu.cjs" "$dir"
+            node "$project/tests/test_password_input.cjs" "$dir"
             ;;
     esac
 done

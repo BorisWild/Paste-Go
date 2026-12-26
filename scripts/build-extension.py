@@ -41,14 +41,14 @@ def build(profile, output):
             for path in SOURCE.glob('*.js'):
                 shutil.copyfile(path, stage / path.name)
         else:
-            shared = ['localization', 'ipc', 'status']
+            shared = ['localization', 'ipc', 'status', 'keyring']
             shell = combine('legacy/shell.js', shared + [
-                'compat', 'touchpad', 'keyboard', 'menu', 'help', 'extension'])
+                'compat', 'touchpad', 'passwordKeys', 'keyboard', 'menu', 'help', 'extension'])
             if profile == 'Legacy':
                 info.pop('session-modes', None)
-                prefs = combine('legacy/prefs-gtk3.js', shared)
+                prefs = combine('legacy/prefs-gtk3.js', shared + ['passwordPrefs'])
             else:
-                prefs = combine('transitional/prefs-gtk4.js', shared + ['prefs'])
+                prefs = combine('transitional/prefs-gtk4.js', shared + ['passwordPrefs', 'prefs'])
             (stage / 'extension.js').write_text(shell)
             (stage / 'prefs.js').write_text(prefs)
         (stage / 'metadata.json').write_text(json.dumps(info, indent=2) + '\n')

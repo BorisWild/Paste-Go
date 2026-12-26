@@ -45,7 +45,7 @@
                     Main.activateWindow(target, global.get_current_time());
                 return GLib.SOURCE_CONTINUE;
             }
-            if (!this._menu._items.has(label))
+            if (!this._menu._items.get(label)?.visible)
                 return GLib.SOURCE_CONTINUE;
             // Wait for the compositor to see the GTK clipboard before opening the menu.
             const formats = global.display.get_selection()

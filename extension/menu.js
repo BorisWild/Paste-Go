@@ -24,8 +24,10 @@ export class PasteMenu {
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._addItem('Chat Paste', 'chat-message-new-symbolic', '↵', () => onAction({afterPaste: 'Ctrl+Enter'}));
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._addItem('Sudo paste', 'dialog-password-symbolic', '↵', () => onAction({sudo: true, afterPaste: 'Enter'}));
         this._addItem('Terminal Paste', 'utilities-terminal-symbolic', '↵',
             () => onAction({terminal: true, afterPaste: 'Enter'}));
+        this.setPasswordAvailable(false);
         this._menu.actor.connect('captured-event', (_actor, event) => {
             const type = event.type();
             if ((type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.BUTTON_RELEASE) &&
@@ -47,6 +49,10 @@ export class PasteMenu {
             action();
         });
         this._menu.addMenuItem(item);
+    }
+
+    setPasswordAvailable(available) {
+        this._items.get('Sudo paste').visible = available;
     }
 
     updateLabels() {

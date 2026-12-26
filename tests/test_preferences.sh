@@ -21,7 +21,7 @@ if [[ $profile == Legacy || $profile == Transitional ]]; then
     fi
     echo "const settings = new Gio.Settings({schema_id: 'io.github.BorisWild.PasteGo'});" >> host.js
     if [[ $profile == Legacy ]]; then
-        echo 'const widget = buildPrefsWidget(); if (widget.get_children().length !== 24) throw Error("Incomplete GTK3 grid");' >> host.js
+        echo 'const widget = buildPrefsWidget(); if (widget.get_children().length !== 26) throw Error("Incomplete GTK3 grid");' >> host.js
     else
         echo 'const widget = new Adw.PreferencesWindow(); fillPreferencesWindow(widget);' >> host.js
     fi

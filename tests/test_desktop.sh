@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 export GNOME_SHELL_SESSION_MODE=user LC_ALL=C HOME=$work XDG_RUNTIME_DIR=$work/run XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
-unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
+unset DISPLAY WAYLAND_DISPLAY XAUTHORITY GNOME_KEYRING_CONTROL
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME/Desktop"
 /usr/bin/python3 -B "$project/scripts/build-extension.py" --profile Modern --output "$work"
 [[ $(gnome-shell --version) =~ ^GNOME\ Shell\ ([0-9]+)(\.|$) && ${BASH_REMATCH[1]} == "$target" ]] ||
@@ -42,6 +42,9 @@ esac
     uuid=$1
     test_session=$3
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+    printf test | gnome-keyring-daemon --unlock --components=secrets
+    PASTEGO_PRIVATE_TEST=1 gjs -m "$2/tests/keyring.js"
+    gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"us\")]"
     /usr/bin/python3 -B "$2/tests/desktop_service.py" &
     service=$!
     gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$uuid/schemas" set io.github.BorisWild.PasteGo debug-logging true
@@ -89,6 +92,10 @@ esac
         export GDK_BACKEND=x11
     fi
     /usr/bin/python3 -B "$2/tests/paste_smoke.py" || { echo "Paste smoke test failed" >&2; tail -30 shell.log; exit 1; }
+    if grep -Fq -e "Te5t!@#_+" -e "Ёж3№,/" shell.log; then
+        echo "Test password in Shell log" >&2
+        exit 1
+    fi
     wait_release() {
         for attempt in {1..50}; do
             [[ -f released ]] && break

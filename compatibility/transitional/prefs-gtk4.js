@@ -1,5 +1,5 @@
 imports.gi.versions.Gtk = '4.0';
-const {Adw, Gio, GLib, Gtk} = imports.gi;
+const {Adw, Gio, GLib, Secret, Gtk} = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 class ExtensionPreferences {

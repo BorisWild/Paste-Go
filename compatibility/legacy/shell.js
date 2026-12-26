@@ -1,4 +1,4 @@
-const {Clutter, Gio, GLib, GUdev, Meta, Pango, Shell, St} = imports.gi;
+const {Clutter, Gio, GLib, Secret, GUdev, Meta, Pango, Shell, St} = imports.gi;
 const {main: Main, panelMenu: PanelMenu, popupMenu: PopupMenu, dialog: Dialog} = imports.ui;
 const {PopupAnimation} = imports.ui.boxpointer;
 const Config = imports.misc.config;

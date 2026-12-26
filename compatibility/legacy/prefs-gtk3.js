@@ -1,5 +1,5 @@
 imports.gi.versions.Gtk = '3.0';
-const {Gio, GLib, Gtk} = imports.gi;
+const {Gio, GLib, Secret, Gtk} = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 function init() {}
@@ -42,6 +42,8 @@ function buildPrefsWidget() {
         row(title, spin);
     }
 
+    const password = passwordControls(settings, translate);
+    row('sudo password', password.box);
     const inputStatus = new Gtk.Label({xalign: 0, wrap: true, max_width_chars: 35});
     const padStatus = new Gtk.Label({xalign: 0, wrap: true, max_width_chars: 35});
     row('Input device', inputStatus);
@@ -90,6 +92,7 @@ function buildPrefsWidget() {
     const signal = settings.connect('changed::interface-language', refresh);
     grid.connect('destroy', () => {
         stopStatus();
+        password.stop();
         request.cancel();
         GLib.source_remove(timer);
         settings.disconnect(signal);

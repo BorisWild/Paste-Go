@@ -23,11 +23,20 @@ Copy text or an image, hold the right mouse button, and choose an action from th
 | Paste | `Ctrl+V` |
 | Paste & Enter | `Ctrl+V`, then `Enter` |
 | Chat Paste | `Ctrl+V`, then `Ctrl+Enter` |
+| Sudo paste ↵ | type password → `Enter` |
 | Terminal Paste | `Ctrl+Shift+V`, then `Enter` |
 
 Select text and choose **Copy** to put the system selection (`PRIMARY`) on the clipboard without sending keystrokes, even in a terminal. Some apps do not publish selections, so `PRIMARY` may still contain text from another window. If no readable text is available, the clipboard stays unchanged. Copy supports text only.
 
 Use **Paste** or **Chat Paste** for screenshots and other images in apps that support image pasting. Text, including multiple lines and tabs, must be under 1 MiB. The limit applies only to text.
+
+### sudo password
+
+Enter your password in **Settings → sudo** and click **Save**. GNOME Keyring keeps it across logins. The field opens blank. Save a new password to replace it or click **Delete** to remove the entry and menu item.
+
+**Sudo paste ↵** appears in all windows when the saved entry is available. Selecting it types the password immediately. Use it only at a password prompt. Paste-Go cannot detect a sudo prompt. Typing a password at a command prompt may expose it in shell history.
+
+Paste-Go types the password with the virtual keyboard, leaves the clipboard unchanged and presses Enter after the configured delay. Select a standard US or Russian layout that covers every character, turn off Caps Lock and release modifier keys. Keep the same window and field focused during typing.
 
 **Copy. Paste. Go.**
 
@@ -87,7 +96,7 @@ Check whether the extension and the input service are running.
 ./scripts/status.sh
 ```
 
-Uninstall Paste & Go.
+The uninstaller leaves GNOME Keyring entries intact. To remove the saved password, click **Settings → sudo → Delete** before uninstalling Paste & Go.
 
 ```bash
 ./scripts/uninstall.sh
@@ -139,6 +148,7 @@ Run `python3 scripts/build-extension.py --all` for all three extension archives 
 /usr/bin/python3 -m unittest discover -s tests -v
 bash tests/test_bundles.sh
 gjs -m tests/test_touchpad_mode.js
+gjs -m tests/test_password_keys.js
 glib-compile-schemas --strict --dry-run extension/schemas
 systemd-analyze verify systemd/pastego.service
 udevadm verify systemd/71-pastego.rules

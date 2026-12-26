@@ -11,6 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {hasPassword} from './keyring.js';
 import {createHelpDialog} from './help.js';
 import {INPUT_STATUS_INTERFACE, INPUT_STATUS_PATH, InputService} from './ipc.js';
 import {Keyboard} from './keyboard.js';
@@ -43,6 +44,7 @@ export default class PasteGo extends Extension {
         this._help = null;
         this._keyboard = new Keyboard(this._settings, () => this._canAct(), this._translate);
         this._menu = new PasteMenu(this._translate, action => this._runMenuAction(action));
+        this._refreshPassword();
         this._indicator = new PanelMenu.Button(0.5, 'Paste&Go');
         const indicatorIcon = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
@@ -195,6 +197,7 @@ export default class PasteGo extends Extension {
             return;
 
         this._target = target;
+        this._refreshPassword();
         if (!this._menu.open(x, y)) {
             this._target = null;
             if (this._settings.get_boolean('debug-logging'))
@@ -202,11 +205,29 @@ export default class PasteGo extends Extension {
         }
     }
 
+    async _refreshPassword() {
+        if (this._passwordRequest)
+            this._passwordRequest.cancel();
+        const request = new Gio.Cancellable();
+        this._passwordRequest = request;
+        let available = false;
+        try {
+            available = await hasPassword(request);
+        } catch {
+            // The rest of the menu works without a secrets service.
+        }
+        if (!request.is_cancelled()) {
+            this._passwordRequest = null;
+            this._menu.setPasswordAvailable(available);
+        }
+    }
+
     _runMenuAction(action) {
         const target = this._target;
+        if (!target || !this._canAct())
+            return;
         this._target = null;
-        if (target)
-            this._keyboard.start(target, action);
+        this._keyboard.start(target, action);
     }
 
     _openHelp() {
@@ -231,6 +252,8 @@ export default class PasteGo extends Extension {
     }
 
     disable() {
+        if (this._passwordRequest)
+            this._passwordRequest.cancel();
         this._ipc.destroy();
         this._inputStatus.emit_property_changed('Status', new GLib.Variant('(ss)', ['unavailable', '']));
         this._inputStatus.flush();
