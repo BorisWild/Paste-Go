@@ -37,7 +37,7 @@
 | Paste | `Ctrl+V` |
 | Paste & Enter | `Ctrl+V`, затем `Enter` |
 | Chat Paste | `Ctrl+V`, затем `Ctrl+Enter` |
-| Вставить sudo (Sudo paste) ↵ | ввод пароля → `Enter` |
+| Вставить sudo (Sudo Paste) ↵ | ввод пароля → `Enter` |
 | Terminal Paste | `Ctrl+Shift+V`, затем `Enter` |
 
 Paste & Go добавляет системное меню копирования и вставки в Ubuntu Desktop с GNOME Shell. По умолчанию оно открывается после удержания правой кнопки мыши в течение 300 мс. Короткий правый клик по-прежнему передаётся приложению.

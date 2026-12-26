@@ -47,7 +47,7 @@ const RUSSIAN = {
     'Change sudo password': 'Изменить пароль sudo',
     'Delete sudo password': 'Удалить пароль sudo',
     'Password protection unavailable.': 'Защищённое хранение пароля недоступно.',
-    'Sudo paste': 'Вставить sudo',
+    'Sudo Paste': 'Вставить sudo',
     'Check the keyboard layout, Caps Lock and modifier keys.':
         'Проверьте раскладку, Caps Lock и клавиши-модификаторы.',
     'Password, then Enter': 'Пароль → Enter',

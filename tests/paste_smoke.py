@@ -35,11 +35,11 @@ cases = [
     ('Paste & Enter', ['Ctrl+v', 'Return'], 'text'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'text'),
     ('Terminal Paste', ['Ctrl+Shift+v', 'Return'], 'text'),
-    ('Sudo paste', ['Return'], 'password'),
-    ('Sudo paste', ['Return'], 'password'),
+    ('Sudo Paste', ['Return'], 'password'),
+    ('Sudo Paste', ['Return'], 'password'),
     ('Paste', ['Ctrl+v'], 'image'),
     ('Chat Paste', ['Ctrl+v', 'Ctrl+Return'], 'image'),
-    ('Sudo paste', ['Return'], 'replacement'),
+    ('Sudo Paste', ['Return'], 'replacement'),
 ]
 image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 3, 2)
 image.fill(0x235678ff)

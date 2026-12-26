@@ -29,7 +29,7 @@
                 return GLib.SOURCE_CONTINUE;
             }
             const focused = global.display.get_focus_window();
-            if (label === 'Sudo paste') {
+            if (label === 'Sudo Paste') {
                 if (editorStage === 0) {
                     const item = this._secret.available ? this._changePassword : this._setPassword;
                     if (!item.visible || this._secret.available !== (previousPastes > 0))
@@ -94,7 +94,7 @@
             if (this._menu.isOpen && this._target === focused) {
                 if (!this._menu._items.get(label).visible)
                     throw new Error('Missing menu item');
-                if (label === 'Sudo paste')
+                if (label === 'Sudo Paste')
                     previousPastes++;
                 editorStage = 0;
                 copying = label === 'Copy';
