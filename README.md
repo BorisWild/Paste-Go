@@ -23,7 +23,7 @@ Copy text or an image, hold the right mouse button, and choose an action from th
 | Paste | `Ctrl+V` |
 | Paste & Enter | `Ctrl+V`, then `Enter` |
 | Chat Paste | `Ctrl+V`, then `Ctrl+Enter` |
-| Sudo paste ↵ | type password → `Enter` |
+| Sudo Paste ↵ | type password → `Enter` |
 | Terminal Paste | `Ctrl+Shift+V`, then `Enter` |
 
 Select text and choose **Copy** to put the system selection (`PRIMARY`) on the clipboard without sending keystrokes, even in a terminal. Some apps do not publish selections, so `PRIMARY` may still contain text from another window. If no readable text is available, the clipboard stays unchanged. Copy supports text only.
@@ -34,7 +34,7 @@ Use **Paste** or **Chat Paste** for screenshots and other images in apps that su
 
 Enable Paste-Go and choose **Set sudo password** from its top bar menu. Type the password manually and click **Save**. Use the same menu to change or delete it. Cancelling a change keeps the previous password. The masked field accepts up to 1024 characters from a single standard US or Russian layout. Copy and paste are disabled in this field.
 
-**Sudo paste ↵** types the password immediately into the selected window and presses Enter after the configured delay. Check that the application is prompting for a password. A shell command line can record the password in history. Select the matching layout, turn off Caps Lock, release modifiers and keep the intended field focused.
+**Sudo Paste ↵** types the password immediately into the selected window and presses Enter after the configured delay. Check that the application is prompting for a password. A shell command line can record the password in history. Select the matching layout, turn off Caps Lock, release modifiers and keep the intended field focused.
 
 A separate process, `pastego-secret`, keeps the password in RAM locked against swapping and excluded from dumps. The extension requests one keystroke at a time through private pipes. Screen lock, logout, disabling Paste-Go, a broken pipe and normal sleep or hibernation through logind clear the password. Set it again afterwards. Ordinary menu actions remain available if memory protection fails.
 

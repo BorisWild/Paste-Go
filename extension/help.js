@@ -11,7 +11,7 @@ const COMMANDS = [
     ['Paste', 'Ctrl+V'],
     ['Paste & Enter', 'Ctrl+V, then Enter'],
     ['Chat Paste', 'Ctrl+V, then Ctrl+Enter'],
-    ['Sudo paste', 'Password, then Enter'],
+    ['Sudo Paste', 'Password, then Enter'],
     ['Terminal Paste', 'Ctrl+Shift+V, then Enter'],
 ];
 
